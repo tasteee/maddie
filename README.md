@@ -1,8 +1,134 @@
 # Maddie
 
-A browser-based MIDI editor, built on [Zest](https://github.com/tasteee/zest). This repo is an app, not a library.
+A browser-based MIDI editor, built on [Zest](https://github.com/tasteee/zest) design system.
 
 Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+## Highlights
+
+* ⭐ **Dedicated Chord Tracks:** Keep chords grouped as smart, editable blocks instead of raw notes—swap inversions, voicings, patterns, and speeds in place, or render to MIDI anytime.
+* ⭐ **1,024 Chord Patterns + Live Staging:** Preview rhythmic phrases non-destructively while your song plays (`Space` inside the Pattern Picker), adjust speed (`½×`, `1×`, `2×`), and star favorites.
+* ⭐ **Next-Chord & Borrowed-Chord Suggestions:** Contextual recommendations that fit your current chord, with out-of-key borrowed chords visually distinguished.
+* ⭐ **17 Built-In Sampled Instruments:** Start composing immediately in the browser across Keys, Bass, Leads, Pads, and Mallets & plucks—no DAW required.
+* ⭐ **Retrospective MIDI Capture (`Shift+R`):** Forgot to hit record? Rescue up to the last 10 minutes / 1,000 notes played outside recording right at your marker.
+* ⭐ **Music-Moving Song Sections:** Bar-aligned sections where reordering, duplicating, inserting, or deleting a section automatically moves all its music across every track.
+* ⭐ **Ableton Live–Inspired MIDI Workflow:** Fast keyboard-first editing, ghost notes, automatic overlap cleanup, velocity ramps, and freehand velocity painting.
+
+---
+
+### Feature List
+
+**Tracks & Organization**
+
+* Multi-track MIDI support
+* Add track menu (Standard MIDI track or dedicated Chord track)
+* Duplicate track & Delete track (retains last remaining track)
+* Drag-and-drop track reordering
+* Keyboard active-track switching (`Tab` / `Shift+Tab` in grid; `←` / `→` on tabs)
+* Rename tracks & Assign track colors
+* Mute track & Multi-track mute
+* Solo track & Multi-track solo
+* Silent track playback warning badge
+* Per-track gain control (`0–100%`)
+* Per-track built-in instrument routing (override global output)
+* Per-track external MIDI port & channel selection (Channels 1–16)
+* Visual ghost notes across tracks (*Show other tracks* toggle)
+* ⭐ Song arrangement sections (add, rename, 5 color swatches, resize edges, split at bar/half, remove label only)
+* ⭐ Multi-select song sections (`Shift+click` range, `Ctrl/⌘+click` toggle)
+* ⭐ Section-linked editing: insert empty section, drag/reorder, duplicate (`Ctrl/⌘+D`), or delete sections *with their music* across all tracks
+* Select all music inside section(s) on current track or across all tracks
+
+**Piano Roll & Editing**
+
+* Ableton Live–inspired MIDI editing workflow
+* Horizontal zoom in/out (timeline) & Vertical zoom in/out (piano note row height)
+* Zoom to fit active track notes
+* Middle-mouse 2D canvas panning
+* Grid snapping, grid density, triplet/dotted modes, & Auto grid division
+* Temporary grid snap bypass (`Alt+drag`)
+* Piano roll fold to **Scale**, **Project Notes**, or **Track Notes**
+* Double-click note creation (inherits last length/velocity) & double-click deletion
+* Marquee box selection with live pitch-sweep audition
+* Audition pitch & select all notes of a pitch from the vertical piano keyboard
+* Select all (`Ctrl/⌘+A`), Deselect (`Esc`), & Cancel active drag/edit (`Esc`)
+* Axis-locked dragging (`Shift+drag`), drag-to-duplicate (`Ctrl/⌘+drag`), & resize start/end edges
+* Automatic same-pitch overlap resolution
+* Cut, Copy, Paste (at insert marker), & Duplicate notes (`Ctrl/⌘+X/C/V/D`)
+* Grid-aligned (`←`/`→`), sub-grid (`Ctrl/⌘+←`/`→`), and ultra-fine (`Ctrl/⌘+Shift+←`/`→`, down to `1/64`) note nudging
+* Transpose selection by step (`↑`/`↓`) or octave (`Shift+↑`/`↓`) respecting scale lock and fold rows
+* Stretch / halve / double selection timing (`×½` and `×2`; `Alt+Shift+←`/`→`)
+* Legato (`N+L` or inspector button)
+* Strum tool (`Down`/`Up`, `0–100%` amount)
+* Mute / unmute individual notes (`0` or inspector button)
+* Per-note velocity editor with freehand velocity painting
+* Right-click vertical drag on notes to adjust velocity
+* Direct numeric velocity entry (`80` or range `50-70`) & keyboard nudge (`Alt+↑`/`↓`)
+* Velocity ramp tool (linear crescendo/decrescendo or chord pitch ramp)
+* Quantize controls: strength slider (`0–100%`), independent target grid, and quick quantize (`Q`)
+* Humanize controls
+* Undo / Redo
+
+**Chords & Composition**
+
+* ⭐ **148 chord types / 1,776 chords** across 12 roots (dynamically filtered to key when set), with 10 combinable filters (`Triads`, `Power`, `Sus`, `6ths`, `7ths`, `9ths`, `11ths`, `13ths`, `Add`, `No 3`/`No 5`)
+* Automatic chord detection on standard MIDI tracks
+* Project Chords view with one-click locate/jump to chord
+* ⭐ Next-chord suggestions & borrowed (out-of-key) chord suggestions
+* ⭐ **1,024 Patterns** with 16-step rhythm strip previews, category filters, *"In this project"* list, and persistent favorites
+* Live non-destructive pattern staging during playback (`Space` in Pattern Picker)
+* Pre-placement chord crafting card (Octave `1–6`, Inversion, 11 Voicings, Pattern, Speed `½×`/`1×`/`2×`)
+* Hold/mouse-down chord preview & keyboard insert at playhead (`Enter`)
+* Drop chord onto existing block to replace, onto seam to insert/shift, or auto-fit smaller gaps
+* Drop chord onto standard MIDI track as plain notes (with confirmation dialog)
+* Rearrange & resize chord blocks like standard MIDI notes
+* In-place chord editing on Chord Tracks: inversion, 11 voicings, pattern, speed (via Pattern Picker), and octave (drag or `Shift+↑`/`↓`)
+* Mute chord blocks (`0` key on Chord Tracks)
+* *"Use in Chords panel"* action (copy selected block back to crafting card)
+* Multi-chord batch editing & copy/paste chord settings (All, Pattern, Voicing & inversion, or Velocity & dynamics)
+* Cut, Copy, Paste, Duplicate (`Ctrl/⌘+X/C/V/D`), nudge, & swap adjacent chords (`←`/`→`)
+* Render chord track to standard editable MIDI notes
+* Chord velocity ramp (per-chord or continuous across multiple chords), persistent pitch-ordered velocity ranges, beat accents (`Downbeats`, `Offbeats`, `Backbeats`), seeded chord velocity humanize, & reset dynamics
+
+**Key, Scale & Transport**
+
+* **38 scales** across 12 roots with scale search filter & Clear key (*No key*) mode
+* Manual **Detect from notes** key detection (evaluates 12 common scales)
+* Scale highlighting (*Highlight key*) & editing scale lock (*Lock to key*)
+* Tempo / BPM control (`20–300 BPM`; plays back imported tempo maps)
+* Play / Stop from insert marker (`Space`), resume from stopped position (`Shift+Space`), jump without moving marker (`Shift+click` ruler), play from selection (`Ctrl/⌘+Space`), play from section, & rewind to bar 1 (`Enter`/double-stop)
+* Separate insert/return marker (`←`/`→` when unselected)
+* Ruler **Loop region** & loop selection (`Ctrl/⌘+L`)
+* Follow playhead toggle
+* Dual readout: Bars.Beats.Sixteenths & elapsed time (`M:SS.d`)
+* Metronome, metronome volume, & visual beat pulse on Output icon
+* Real-time MIDI & QWERTY recording (`R`, with loop overdubbing)
+* ⭐ Retrospective MIDI capture (`Shift+R` / Capture button)
+
+**I/O & File Management**
+
+* Create/rename projects & in-browser project library (`localStorage` auto-save, search, cross-tab sync)
+* Export / import `.maddie` project files (full project state)
+* Local project folder integration (File System Access API: link/browse/save `.maddie` files directly to disk)
+* MIDI import, drag-and-drop import, & multi-file batch import (appends tracks)
+* MIDI export (full project & individual track; excludes muted notes/chords, ignores track Mute/Solo)
+* Hardware MIDI input selector (`All devices` or specific port)
+* QWERTY keyboard input (`Octave 0–7`, `-`/`=`) usable simultaneously with hardware MIDI
+* *Play in key* input scale lock (toggled inside Input popover when Computer keyboard is on)
+* **17 built-in sampled instruments** (5 categories, on-demand download progress bar)
+* Global external MIDI output port selector
+* Master output volume (`0–100%`, sends MIDI `CC 7` to external hardware) & Master mute (`Shift+M`)
+
+**Interface**
+
+* 3-option theme selector: **System**, **Light** (default), & **Dark**
+* Experimental per-panel dark-theme overrides (Chords panel, crafting card, Suggestions rail)
+* Collapsible Chords panel (`/+C`), Suggestions rail (`/+S` with count badge), & Velocity lane (`/+V`)
+* Toggle command palette (`T`) & Panels command palette (`/`)
+* Quick mnemonic menus for Grid (`G`) & Fold (`F`)
+* Vertical drag-to-zoom on ruler & piano keyboard + custom scrollbars with `−`/`+` zoom buttons
+* Live piano-key illumination during playback/input
+* Toast notifications & `prefers-reduced-motion` support
+
 
 ## Run it
 
@@ -12,99 +138,4 @@ pnpm dev       # app at localhost:5173
 pnpm build     # static site in dist/
 pnpm typecheck
 pnpm test
-```
-
-## Look and feel
-
-Every control is a Zest `<z-*>` element. Colors, type, radii and motion are Zest tokens, so the editor follows Zest's themes (`data-theme`).
-
-The editor is dense, so Zest's size dials are turned down once, in `src/app/style.css`: `--base-font-size`, `--base-radius`, `--control-height-sm|md|lg`. Change them there to scale the whole UI.
-
-`src/core` is the headless editor, `src/elements` the Maddie custom elements, `src/app` the page that wires in sound (smplr).
-
-## Controls
-
-The **top row** holds transport, tempo, input, output, and the MIDI file menu. The **edit row** holds grid division and feel, key and scale, row folding, chords, undo/redo, and zoom. The **track strip** keeps Add piano track, Add chord track, and Snap to grid at the right while tracks scroll. Open a track's options for rename, mute, solo, color, and remove.
-
-- **Space** starts from the **insert marker** and stops back at it. Click empty grid space or the ruler to place the marker for paste and the next start, even while playback continues. **Shift+Space** resumes from where playback stopped. **Shift-click** the ruler to jump playback while keeping the insert marker in place. **Enter** goes back to the start.
-- **← / →** move to the previous / next grid line: the play marker when nothing is selected, else the selected notes (the first one lands on the line, the rest keep their spacing). **Ctrl ← / →** (⌘ on Mac) step by lines one level finer than the zoom shows (halfway between visible lines), and **Ctrl ⇧ ← / →** two levels finer (a quarter of the way), down to 1/64. Small aligned moves without zooming in. **⇧← / ⇧→** move note ends to grid lines. Everything snaps to lines of the current grid, never a grid step away from an off-grid spot.
-- **Loop:** drag on the ruler to draw a loop, drag its ends to resize, or click the loop bar to toggle it. **Ctrl+L** (**⌘+L** on Mac) sets the loop to the selection.
-- **Toggle palette:** tap **T**, then press **L** for looping, **F** to follow the playhead, or **M** for the metronome. Pick a row with the mouse or apply a shortcut on release. **T** or **Esc** dismisses the palette.
-- **Volume** (**⇧M** mutes): open **Output** for the sound, volume, mute and metronome. The metronome uses `output.click(e)` if present, else a short built-in click. Volume uses `output.setVolume(v)` if present, else scales velocity.
-- **Fold rows:** tap **F**, then **O** for Off, **N** for Notes, or **K** for Key. **Key** is available after you choose a key. **F** or **Esc** dismisses the menu.
-- **Reading the keys:** when a key is set, an orange mark appears at the right edge of each piano key outside the scale.
-- **Keyboard input:** **`** toggles. Only letters play notes. The Z row starts at C2, and each row above continues from the one below in semitone steps. **+ / −** shift octaves (Z wraps C6 → C0). Standalone letter shortcuts and **S + T + G** are paused while it's on.
-- **Grid:** tap **G** to open Grid, then press **D** to cycle divisions, **F** to cycle feel, **A** for Auto, or **S** for snapping. The menu stays open for adjustments. **G** or **Esc** dismisses it.
-- **Snap to grid:** hold **S + T + G** together in any order. Tap **S** to solo the active track or **M** to mute it.
-- **Panels palette:** tap **/**, then **C** for Chords, **S** for Suggestions, or **V** for the velocity lane. Hold **/** and press a letter to toggle its panel directly. Both forms work with keyboard MIDI input on.
-- **Track focus:** press **Tab** to move to the next track, or **Shift+Tab** to move to the previous one, while editing in the grid.
-- **Velocity and mute:** press **0** to mute or unmute selected notes or chord blocks. Start with **1–9** to enter a MIDI velocity like **80** or a range like **50-70**. **Enter** applies it immediately and **Esc** cancels. A complete entry also applies after a short pause. A chord range makes higher pitches louder and follows changes to its voicing and pattern.
-- **MIDI input:** the MIDI button asks the browser for access (Web MIDI) and plays notes from a controller. Open **Input** to pick a device, or listen to all. Keyboard and MIDI input are separate modes: turning one on turns the other off.
-- **Record** (the red button, or **R** while keyboard input is off): plays from the marker and records what you play (computer keyboard or MIDI) onto the grid until you stop. Notes grow under a red playhead while held. Each take is one undo step and ends selected. Loops overdub. Space or the stop button also ends the take. From code: `editor.recorder.start()` / `.stop()`; anything sent to `editor.liveNoteOn/Off` is recorded.
-- **Capture** (the viewfinder button next to record, or **⇧R** while keyboard input is off): MIDI input is always listening. Play something while not recording, then press capture to keep it: the last ~10 minutes of what you played land as notes at the marker, keeping your timing, as one undo step. Starting a take or capturing clears the memory. From code: `editor.capture.commit()` / `.clear()` / `.count`.
-- **Detect from notes:** open the **Key** menu to find the key and scale that best fit the unmuted notes across all tracks. Detection keeps the current key if every note already fits it. Key changes can be undone.
-- **Marquee select** plays each note as it enters the box, so a fast sweep over a chord sounds the chord.
-- **Chords** (**/ + C**): a panel of every chord built only from notes in the key, grouped by scale degree. Triads, power, sus, 6ths, 7ths, 9ths, 11ths, 13ths, add, ♭5, no 3 / no 5, and combos (`7sus4♭9`, `maj9♯11`, `m(add9)(11)`…). Filter by type, search, pick an inversion. Click to hear. Drag onto the grid: the chord follows the cursor, release to place it (one beat long, selected, ready to resize). Its lowest note lands on the row nearest the cursor, keeping the root, so it stays in key.
-- **Velocity lane:** its header holds the selection’s velocity, Humanize and Ramp, plus Accent on chord tracks. Drag stems or chord handles in the graph to adjust velocity directly.
-- **Legato:** hold **N + L** to extend selected notes to the next note.
-- A single-key shortcut runs on release. A held combination runs when its final key goes down and cancels the individual shortcuts for its keys.
-- `global-shortcuts` attribute: handle shortcuts even when focus is on `<body>` (for full-page editors).
-
-## Local project files
-
-In a browser that supports the File System Access API, open the Project menu and select **Local project folder… → Choose folder…**. Create or select a folder in the browser picker and grant read/write access. Select a listed `.maddie` file to open it, or choose **Save project here** to write the current project to that folder. Maddie asks before replacing an existing file.
-
-Maddie remembers the selected folder in this browser. Use **Allow folder access** if the browser asks for permission again. The browser library continues to autosave your working copy. **Import project…** and **Export project…** also work with individual files in browsers without folder access.
-
-## Import / export MIDI
-
-**Import:** choose **Import MIDI** from the toolbar's **MIDI** menu (`⌘O`) or drop one or more MIDI files onto the grid. Maddie appends the tracks in one undo step and keeps the project's tempo, time signature, and key. Tracks from the same file share a color, and multi-track files prefix each track name with the filename. Each file fires a cancelable `maddie-import` event with `{ file, bytes }`.
-
-**Export:**
-
-Choose **Export MIDI** from a track's options to download that track, or from the toolbar's **MIDI** menu (`⌘⇧E`) to download the full project. Or do it in code:
-
-```js
-import { toMidiFile, fromMidiFile, downloadMidi } from '@tasteee/maddie/core';
-
-const bytes = toMidiFile(el.doc); // Uint8Array, Standard MIDI File type 1
-el.editor.commands.importMidi(bytes); // replace notes from a .mid (undoable)
-const parsed = fromMidiFile(bytes); // just parse: { notes, tempo, timeSignature, key, … }
-downloadMidi(el.doc, 'my-loop.mid'); // browser download
-```
-
-`<maddie-export>` names files `[key]-[scale]-[bpm]-DDMMYYYY-HHMM.mid` (set `filename` to override). It fires a cancelable `maddie-export` event with `{ bytes, filename }`, so you can upload instead of downloading.
-
-## Compose your own
-
-```html
-<maddie-root scale="D dorian">
-  <my-toolbar>
-    <maddie-grid-select></maddie-grid-select>
-  </my-toolbar>
-  <maddie-keyboard></maddie-keyboard>
-  <maddie-piano-roll></maddie-piano-roll>
-</maddie-root>
-```
-
-Pieces find the nearest `<maddie-root>` automatically. Or wire one directly: `roll.editor = root.editor`.
-
-## Styling
-
-Maddie follows Zest's design system, so theming is Zest theming.
-
-1. **Theme:** set `data-theme` (`dark` or `light`) on `<html>`, or use `<maddie-editor theme="light">` for the editor alone. Zest's `<z-theme-switcher>` does it for the whole page, and the canvas follows.
-2. **Tokens:** every Maddie color is a Zest role (`--background`, `--card`, `--border`, `--foreground`, `--purple`, `--pink`, …). Override one with `--maddie-accent`, `--maddie-bg`, `--maddie-note`, `--maddie-note-radius`, `--maddie-scale` (root tint + scale dots), `--maddie-row-out-of-scale`, `--maddie-key-out-of-scale`, …
-3. **Parts:** `maddie-editor::part(toolbar)`, `::part(piano-roll)`, …
-4. **Slots:** replace `toolbar`, `corner`, `lane-label`, `inspector`, `footer`; add controls with `toolbar-start` / `toolbar-end` (a `<z-button kind="ghost" size="sm">` fits)
-5. **Note color:** `note-color="pitch | pitch-class | mono"` (default `pitch`, sweeping Zest's dominant accent (purple) to its subordinate one (pink))
-6. **Canvas hook:** `roll.noteStyle = (note, state) => ({ fill: '#f59e0b' })`
-
-## Develop
-
-```sh
-pnpm install
-pnpm dev        # playground at localhost:5173
-pnpm test       # core unit tests
-pnpm build      # library → dist/
 ```

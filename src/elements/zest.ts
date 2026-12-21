@@ -27,6 +27,7 @@ import '@tasteee/zest/z-toggle-button-group-item';
 import '@tasteee/zest/z-toolbar';
 import '@tasteee/zest/z-toolbar-group';
 import '@tasteee/zest/z-alert-dialog';
+import '@tasteee/zest/z-dialog';
 import '@tasteee/zest/z-checkbox';
 import '@tasteee/zest/z-sortable';
 

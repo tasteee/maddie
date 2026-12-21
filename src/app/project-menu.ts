@@ -8,6 +8,8 @@ import { icons } from '../elements/icons';
 import { pickMidiFile, requestMidiExport } from '../elements/midi-io';
 import { tokens } from '../elements/tokens';
 import { allowClicksThroughClosingPopover, showEditorToast } from '../elements/zest';
+import type { CloudSync, ConflictChoice } from './cloud-sync';
+import { uniqueProjectName, type ProjectConflict } from './cloud-reconcile';
 import { downloadProject, parseProject, projectFilename } from './project-file';
 import {
   folderPermission, listFolderProjects, loadProjectFolder, openFolderProject, projectFolderPicker,
@@ -35,12 +37,32 @@ const formatEdited = (stamp?: number) => {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
 };
 
+const formatCloudDate = (iso?: string) => {
+  if (!iso) return 'unknown';
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return iso;
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(parsed));
+};
+
+const userInitials = (name: string | null, email: string | null) => {
+  const source = (name || email || '?').trim();
+  const parts = source.split(/\s+/);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return source.slice(0, 2).toUpperCase();
+};
+
 @customElement('maddie-project-menu')
 export class MaddieProjectMenu extends LitElement {
   static styles = [tokens, unsafeCSS(projectStyles)];
 
   @property({ attribute: false }) projects?: Projects;
   @property({ attribute: false }) editor?: Editor;
+  @property({ attribute: false }) cloud?: CloudSync;
   @state() private draft: string | null = null;
   @state() private screen: 'menu' | 'library' | 'folder' = 'menu';
   @state() private query = '';
@@ -49,9 +71,15 @@ export class MaddieProjectMenu extends LitElement {
   @state() private folderFiles: string[] = [];
   @state() private folderBusy = false;
   @state() private replaceFile?: string;
+  @state() private deleteTarget: { id: string; name: string; isCloud: boolean } | null = null;
+  @state() private uploadsDialogOpen = false;
+  @state() private conflictsDialogOpen = false;
+  @state() private avatarBroken = false;
   private restoredFolder = false;
   private folderSources = new Map<string, string>();
-  private unsubscribe?: () => void;
+  private unsubscribeProjects?: () => void;
+  private unsubscribeCloud?: () => void;
+  private unsubscribeAttention?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
@@ -59,18 +87,39 @@ export class MaddieProjectMenu extends LitElement {
   }
 
   disconnectedCallback() {
-    this.unsubscribe?.();
+    this.unsubscribeProjects?.();
+    this.unsubscribeCloud?.();
+    this.unsubscribeAttention?.();
     super.disconnectedCallback();
   }
 
   protected updated(changed: Map<PropertyKey, unknown>) {
-    const didChange = changed.has('projects');
-    if (didChange) this.subscribe();
+    if (changed.has('projects') || changed.has('cloud')) this.subscribe();
   }
 
   private subscribe = () => {
-    this.unsubscribe?.();
-    this.unsubscribe = this.projects?.onChange(() => this.requestUpdate());
+    this.unsubscribeProjects?.();
+    this.unsubscribeCloud?.();
+    this.unsubscribeAttention?.();
+    this.unsubscribeProjects = this.projects?.onChange(() => this.requestUpdate());
+    this.unsubscribeCloud = this.cloud?.onChange(() => {
+      if (!this.cloud?.user?.picture) this.avatarBroken = false;
+      if (this.uploadsDialogOpen && !this.cloud?.pendingUploads.length) this.uploadsDialogOpen = false;
+      if (this.conflictsDialogOpen && !this.cloud?.conflicts.length) this.conflictsDialogOpen = false;
+      this.requestUpdate();
+    });
+    this.unsubscribeAttention = this.cloud?.onAttention((event) => {
+      if (event.type === 'signed-in' && event.message) {
+        showEditorToast(event.message);
+      } else if (event.type === 'session-expired') {
+        showEditorToast('Session expired — sign in again to sync to cloud.', 'warning');
+      } else if (event.type === 'conflict') {
+        this.conflictsDialogOpen = true;
+        showEditorToast('Cloud sync conflict needs attention.', 'warning');
+      } else if (event.type === 'pending-uploads') {
+        this.uploadsDialogOpen = true;
+      }
+    });
   };
 
   private close = () => {
@@ -250,6 +299,68 @@ export class MaddieProjectMenu extends LitElement {
     });
   };
 
+  private requestDelete = (id: string, name: string) => {
+    this.commit();
+    this.close();
+    const isCloud = Boolean(this.cloud && this.cloud.authState === 'signed-in' && this.cloud.isCloudBacked(id));
+    this.deleteTarget = { id, name, isCloud };
+  };
+
+  private confirmDelete = () => {
+    const target = this.deleteTarget;
+    this.deleteTarget = null;
+    if (!target || !this.projects) return;
+    const deleted = this.projects.deleteProject(target.id);
+    if (deleted) {
+      showEditorToast(target.isCloud ? `Deleted ${target.name} from browser and cloud` : `Deleted ${target.name}`);
+    }
+  };
+
+  private cancelDelete = () => {
+    this.deleteTarget = null;
+  };
+
+  private handleUploadAll = async () => {
+    const cloud = this.cloud;
+    if (!cloud) return;
+    const count = await cloud.uploadLocalProjects();
+    if (count > 0) showEditorToast(`Uploaded ${count} project${count === 1 ? '' : 's'} to cloud`);
+    if (!cloud.pendingUploads.length) this.uploadsDialogOpen = false;
+  };
+
+  private handleUploadOne = async (localId: string, name: string) => {
+    const cloud = this.cloud;
+    if (!cloud) return;
+    const ok = await cloud.uploadSingleProject(localId);
+    if (ok) showEditorToast(`Uploaded ${name} to cloud`);
+    if (!cloud.pendingUploads.length) this.uploadsDialogOpen = false;
+  };
+
+  private handleResolveConflict = async (conflict: ProjectConflict, choice: ConflictChoice) => {
+    const cloud = this.cloud;
+    if (!cloud) return;
+    const ok = await cloud.resolveConflict(conflict.localId, choice);
+    if (ok) {
+      const label = choice === 'keep-mine'
+        ? `Uploaded your version of ${conflict.localFile.name}`
+        : choice === 'load-cloud'
+          ? `Loaded cloud version of ${conflict.serverMeta.name}`
+          : `Saved your copy and loaded cloud version of ${conflict.serverMeta.name}`;
+      showEditorToast(label);
+    }
+    if (!cloud.conflicts.length) this.conflictsDialogOpen = false;
+  };
+
+  private handleResolveAllConflicts = async (choice: ConflictChoice) => {
+    const cloud = this.cloud;
+    if (!cloud) return;
+    await cloud.resolveAllConflicts(choice);
+    if (!cloud.conflicts.length) {
+      this.conflictsDialogOpen = false;
+      showEditorToast('Resolved all sync conflicts');
+    }
+  };
+
   private renderEntry = (projects: Projects, entry: ProjectEntryT) => {
     const isCurrent = entry.id === projects.activeId;
     const doc = entry.file.doc;
@@ -262,13 +373,32 @@ export class MaddieProjectMenu extends LitElement {
       const didOpen = projects.activeId === entry.id;
       if (didOpen) showEditorToast('Opened ' + entry.file.name);
     };
+    const remove = (event: Event) => {
+      event.stopPropagation();
+      this.requestDelete(entry.id, entry.file.name);
+    };
     const time = isCurrent ? html`<span class="current">Open</span>` : formatEdited(entry.file.updatedAt);
     const name = entry.file.name;
+    const cloudStatus = this.cloud && this.cloud.authState === 'signed-in'
+      ? this.cloud.getProjectSyncStatus(entry.id)
+      : null;
+    const cloudIcon = cloudStatus?.kind === 'conflict'
+      ? html`<span class="warning" title=${cloudStatus.message}>${icons.alert}</span>`
+      : cloudStatus?.kind === 'synced'
+        ? html`<span class="success" title=${cloudStatus.message}>${icons.cloud}</span>`
+        : cloudStatus?.kind === 'error'
+          ? html`<span class="error" title=${cloudStatus.message}>${icons.cloudOff}</span>`
+          : nothing;
 
-    return html`<button type="button" class="project-row" aria-current=${isCurrent} @click=${open}>
-      <span class="project-name">${name}<span class="muted">${bpm} BPM · ${key}</span></span>
-      <span class="muted">${time}</span>
-    </button>`;
+    return html`<div class="project-entry">
+      <button type="button" class="project-row" aria-current=${isCurrent} @click=${open}>
+        <span class="project-name">${name}<span class="muted">${bpm} BPM · ${key}</span></span>
+        <span class="project-meta muted">${cloudIcon}${time}</span>
+      </button>
+      <button type="button" class="project-delete" aria-label=${`Delete ${name}`} title=${`Delete ${name}`} @click=${remove}>
+        ${icons.trash}
+      </button>
+    </div>`;
   };
 
   private renderLibrary = (projects: Projects) => {
@@ -277,8 +407,8 @@ export class MaddieProjectMenu extends LitElement {
     const hasMatches = matches.length > 0;
     const entries = hasMatches ? matches.map((entry) => this.renderEntry(projects, entry)) : html`<p>No projects match.</p>`;
     const setQuery = (event: CustomEvent<{ value: string }>) => { this.query = event.detail.value; };
+    const isSignedIn = this.cloud?.authState === 'signed-in';
 
-    // TODO(design): Add project-row delete and duplicate when specified.
     return html`<div class="projects-header">
       <z-tooltip content="Back to project menu" placement="bottom">
         <z-button is-icon size="xs" kind="ghost" aria-label="Back to project menu" @click=${this.hideLibrary}>${icons.back}</z-button>
@@ -287,7 +417,9 @@ export class MaddieProjectMenu extends LitElement {
     <z-input class="project-search" aria-label="Search projects" type="search" size="sm"
       placeholder="Search projects" .value=${live(this.query)} @input=${setQuery}></z-input>
     <z-scroll-area class="project-list">${entries}</z-scroll-area>
-    <p class="project-footer">Projects are saved in this browser. Export one to back it up.</p>`;
+    <p class="project-footer">${isSignedIn
+      ? 'Projects sync to your Google account and stay saved in this browser.'
+      : 'Projects are saved in this browser. Export one to back it up.'}</p>`;
   };
 
   private renderFolder = () => {
@@ -322,6 +454,121 @@ export class MaddieProjectMenu extends LitElement {
     </div>`;
   };
 
+  private renderSaveStatus = (projects: Projects) => {
+    if (projects.storageError) {
+      return html`<span class="error" aria-hidden="true">!</span>Couldn't save — export to keep a copy`;
+    }
+    if (projects.isSaving) return html`Saving…`;
+
+    const cloud = this.cloud;
+    if (!cloud || cloud.authState === 'signed-out') {
+      return html`<span class="success">${icons.check}</span>Saved in this browser`;
+    }
+
+    const status = cloud.getProjectSyncStatus(projects.activeId);
+    switch (status.kind) {
+      case 'synced':
+        return html`<span class="success">${icons.check}</span>${status.message}`;
+      case 'syncing':
+        return html`<span class="muted">${icons.cloud}</span>${status.message}`;
+      case 'conflict':
+        return html`<span class="warning">${icons.alert}</span><span>${status.message}</span>
+          <button type="button" class="status-link" @click=${() => { this.close(); this.conflictsDialogOpen = true; }}>Resolve…</button>`;
+      case 'session-expired':
+        return html`<span class="warning">${icons.alert}</span><span>Session expired</span>
+          <button type="button" class="status-link" @click=${() => cloud.signIn()}>Sign in</button>`;
+      case 'error':
+        return html`<span class="error">${icons.cloudOff}</span><span>${status.message}</span>
+          <button type="button" class="status-link" @click=${() => void cloud.retryFailed()}>Retry</button>`;
+      case 'local-only':
+        return html`<span>${icons.cloudOff}</span><span>${status.message}</span>
+          <button type="button" class="status-link" ?disabled=${cloud.isBusy}
+            @click=${() => void this.handleUploadOne(projects.activeId, projects.current.name)}>Upload</button>`;
+    }
+  };
+
+  private renderAttentionBanner = () => {
+    const cloud = this.cloud;
+    if (!cloud) return nothing;
+    const conflictCount = cloud.conflicts.length;
+    if (conflictCount > 0) {
+      return html`<div class="sync-banner is-conflict" role="status">
+        <div class="sync-banner-text">
+          <span class="warning">${icons.alert}</span>
+          <span>${conflictCount} project conflict${conflictCount === 1 ? '' : 's'} need attention.</span>
+        </div>
+        <div class="sync-banner-actions">
+          <z-button size="xs" kind="solid" tone="primary" @click=${() => { this.close(); this.conflictsDialogOpen = true; }}>
+            Resolve conflict${conflictCount === 1 ? '' : 's'}…
+          </z-button>
+        </div>
+      </div>`;
+    }
+
+    const uploadCount = cloud.pendingUploads.length;
+    if (uploadCount > 0) {
+      return html`<div class="sync-banner" role="status">
+        <div class="sync-banner-text">
+          <span>${icons.cloud}</span>
+          <span>${uploadCount} local project${uploadCount === 1 ? '' : 's'} ready to upload.</span>
+        </div>
+        <div class="sync-banner-actions">
+          <z-button size="xs" kind="solid" tone="primary" @click=${() => { this.close(); this.uploadsDialogOpen = true; }}>
+            Review uploads…
+          </z-button>
+        </div>
+      </div>`;
+    }
+
+    return nothing;
+  };
+
+  private renderAccountSection = () => {
+    const cloud = this.cloud;
+    if (!cloud) return nothing;
+
+    if (cloud.authState === 'signed-out' || cloud.authState === 'session-expired') {
+      const isExpired = cloud.authState === 'session-expired';
+      return html`<z-separator></z-separator>
+        <div class="account-section">
+          <button class="project-action" type="button" @click=${() => { this.close(); cloud.signIn(); }}>
+            <span class="signin-label">${icons.cloud} Sign in with Google</span>
+          </button>
+          <p class="account-caption">${isExpired
+            ? 'Your session expired. Sign in again to resume cloud sync.'
+            : 'Sync projects across browsers and computers.'}</p>
+        </div>`;
+    }
+
+    const user = cloud.user;
+    const displayName = user?.name || user?.email || (cloud.authState === 'connecting' ? 'Connecting…' : 'Google account');
+    const secondary = user?.name && user?.email ? user.email : '';
+    const showImg = Boolean(user?.picture && !this.avatarBroken);
+
+    return html`<z-separator></z-separator>
+      <div class="account-section">
+        <div class="account-row">
+          ${showImg
+            ? html`<img class="account-avatar" src=${user!.picture!} alt="" referrerpolicy="no-referrer"
+                @error=${() => { this.avatarBroken = true; }} />`
+            : html`<span class="account-avatar" aria-hidden="true">${userInitials(user?.name ?? null, user?.email ?? null)}</span>`}
+          <div class="account-info">
+            <span class="account-name" title=${displayName}>${displayName}</span>
+            ${secondary ? html`<span class="account-email" title=${secondary}>${secondary}</span>` : nothing}
+          </div>
+          <div class="account-actions">
+            <z-tooltip content="Sync now" placement="top">
+              <z-button is-icon size="xs" kind="ghost" aria-label="Sync now" ?is-disabled=${cloud.isBusy}
+                @click=${() => void cloud.syncNow()}>${icons.refresh}</z-button>
+            </z-tooltip>
+          </div>
+        </div>
+        <button class="project-action" type="button" @click=${() => { this.close(); cloud.signOut(); showEditorToast('Signed out — projects remain saved in this browser'); }}>
+          <span class="signin-label">${icons.logOut} Sign out</span>
+        </button>
+      </div>`;
+  };
+
   private renderMain = (projects: Projects, ed: Editor) => {
     const name = this.draft ?? projects.current.name;
     const setDraft = (event: CustomEvent<{ value: string }>) => { this.draft = event.detail.value; };
@@ -337,17 +584,13 @@ export class MaddieProjectMenu extends LitElement {
       void downloadProject(projects.snapshot()).catch(() => showEditorToast("Couldn't export the project."));
     });
     const exportMidi = action(() => { void requestMidiExport(ed.doc, exportFilename(ed.doc), this, undefined, true); });
-    const hasError = Boolean(projects.storageError);
-    const isSaving = projects.isSaving;
-    let status = html`<span class="success">${icons.check}</span>Saved in this browser`;
-    if (isSaving) status = html`Saving…`;
-    if (hasError) status = html`<span class="error" aria-hidden="true">!</span>Couldn't save — export to keep a copy`;
 
     return html`<div class="name-field">
       <z-input size="sm" aria-label="Project name" .value=${live(name)} @input=${setDraft}
         @keydown=${this.handleNameKey} @focusout=${this.commit}></z-input>
-      <p role="status" class="save-status">${status}</p>
+      <p role="status" class="save-status">${this.renderSaveStatus(projects)}</p>
     </div>
+    ${this.renderAttentionBanner()}
     <z-separator></z-separator>
     <button class="project-action" type="button" @click=${newProject}>New project</button>
     <button class="project-action open-project" type="button" @click=${this.showLibrary}>Open project…<span aria-hidden="true">›</span></button>
@@ -357,7 +600,122 @@ export class MaddieProjectMenu extends LitElement {
     <button class="project-action" type="button" @click=${importMidi}>Import MIDI…<span>.mid</span></button>
     <z-separator></z-separator>
     <button class="project-action" type="button" @click=${exportProject}>Export project…<span>.maddie</span></button>
-    <button class="project-action" type="button" @click=${exportMidi}>Export MIDI…<span>.mid</span></button>`;
+    <button class="project-action" type="button" @click=${exportMidi}>Export MIDI…<span>.mid</span></button>
+    <z-separator></z-separator>
+    <button class="project-action danger" type="button" @click=${() => this.requestDelete(projects.activeId, projects.current.name)}>
+      Delete project…
+    </button>
+    ${this.renderAccountSection()}`;
+  };
+
+  private renderDeleteDialog = () => {
+    const target = this.deleteTarget;
+    if (!target) return nothing;
+    const description = target.isCloud
+      ? `This permanently deletes "${target.name}" from this browser and from your Google cloud account. This cannot be undone.`
+      : `This permanently deletes "${target.name}" from this browser. This cannot be undone.`;
+
+    return html`<z-alert-dialog
+      .isOpen=${true}
+      heading=${`Delete "${target.name}"?`}
+      description=${description}
+      confirmLabel="Delete"
+      cancelLabel="Cancel"
+      tone="danger"
+      @confirm=${this.confirmDelete}
+      @cancel=${this.cancelDelete}
+    ></z-alert-dialog>`;
+  };
+
+  private renderUploadsDialog = () => {
+    const cloud = this.cloud;
+    if (!cloud || !this.uploadsDialogOpen) return nothing;
+    const items = cloud.pendingUploads;
+    if (!items.length) return nothing;
+    const busy = cloud.isBusy;
+
+    return html`<z-dialog
+      .isOpen=${true}
+      heading="Upload local projects to cloud?"
+      description="These projects are currently saved only in this browser. Upload them to sync across devices, or keep them local."
+      @close=${() => { this.uploadsDialogOpen = false; }}
+    >
+      <div class="dialog-list">
+        ${items.map((item) => html`<div class="dialog-item">
+          <div class="dialog-item-row">
+            <span class="dialog-item-title" title=${item.name}>${item.name}</span>
+            <z-button size="xs" kind="outline" ?is-disabled=${busy}
+              @click=${() => void this.handleUploadOne(item.localId, item.name)}>Upload</z-button>
+          </div>
+        </div>`)}
+      </div>
+      <div slot="footer" class="dialog-footer">
+        <z-button size="sm" kind="outline" ?is-disabled=${busy}
+          @click=${() => { cloud.dismissLocalUploads(); this.uploadsDialogOpen = false; }}>
+          Keep in this browser
+        </z-button>
+        <z-button size="sm" kind="solid" tone="primary" ?is-disabled=${busy}
+          @click=${() => void this.handleUploadAll()}>
+          Upload all (${items.length})
+        </z-button>
+      </div>
+    </z-dialog>`;
+  };
+
+  private renderConflictsDialog = (projects: Projects) => {
+    const cloud = this.cloud;
+    if (!cloud || !this.conflictsDialogOpen) return nothing;
+    const conflicts = cloud.conflicts;
+    if (!conflicts.length) return nothing;
+    const busy = cloud.isBusy;
+    const existingNames = projects.entries.map((entry) => entry.file.name);
+
+    return html`<z-dialog
+      .isOpen=${true}
+      heading=${`Resolve sync conflict${conflicts.length === 1 ? '' : 's'}`}
+      description="Both this browser and your cloud account have different versions. Choose what to keep — nothing is overwritten without your confirmation."
+      @close=${() => { this.conflictsDialogOpen = false; }}
+    >
+      <div class="dialog-list">
+        ${conflicts.map((conflict) => {
+          const copyName = uniqueProjectName(conflict.localFile.name, [...existingNames, conflict.serverMeta.name]);
+          const reason = conflict.reason === 'revision-conflict'
+            ? 'Changed on another device while you edited here.'
+            : 'A project with the same name exists in both places with different content.';
+          return html`<div class="dialog-item">
+            <span class="dialog-item-title" title=${conflict.localFile.name}>${conflict.localFile.name}</span>
+            <p class="dialog-item-meta">${reason}</p>
+            <p class="dialog-item-meta">Cloud updated: ${formatCloudDate(conflict.serverMeta.updatedAt)} (rev ${conflict.serverMeta.revision})</p>
+            <div class="dialog-choices">
+              <z-button size="xs" kind="solid" tone="primary" ?is-disabled=${busy}
+                @click=${() => void this.handleResolveConflict(conflict, 'keep-mine')}>
+                Keep mine
+              </z-button>
+              <z-button size="xs" kind="outline" ?is-disabled=${busy}
+                @click=${() => void this.handleResolveConflict(conflict, 'load-cloud')}>
+                Load cloud version
+              </z-button>
+              <z-button size="xs" kind="outline" ?is-disabled=${busy}
+                @click=${() => void this.handleResolveConflict(conflict, 'save-copy')}>
+                Save mine as "${copyName}"
+              </z-button>
+            </div>
+          </div>`;
+        })}
+      </div>
+      <div slot="footer" class="dialog-footer">
+        ${conflicts.length > 1 ? html`
+          <z-button size="sm" kind="outline" ?is-disabled=${busy}
+            @click=${() => void this.handleResolveAllConflicts('keep-mine')}>Keep all mine</z-button>
+          <z-button size="sm" kind="outline" ?is-disabled=${busy}
+            @click=${() => void this.handleResolveAllConflicts('load-cloud')}>Load all cloud</z-button>
+          <z-button size="sm" kind="outline" ?is-disabled=${busy}
+            @click=${() => void this.handleResolveAllConflicts('save-copy')}>Save all as copies</z-button>
+        ` : nothing}
+        <z-button size="sm" kind="ghost" ?is-disabled=${busy}
+          @click=${() => { this.conflictsDialogOpen = false; }}>Later</z-button>
+      </div>
+    </z-dialog>`;
   };
 
   protected render = () => {
@@ -368,11 +726,25 @@ export class MaddieProjectMenu extends LitElement {
     const panel = this.screen === 'folder' ? this.renderFolder() :
       this.screen === 'library' ? this.renderLibrary(projects) : this.renderMain(projects, ed);
 
+    const cloud = this.cloud;
+    const triggerDot = !cloud
+      ? nothing
+      : cloud.conflicts.length > 0 || cloud.authState === 'session-expired'
+        ? html`<span class="trigger-dot warning" aria-hidden="true"></span>`
+        : cloud.syncError
+          ? html`<span class="trigger-dot danger" aria-hidden="true"></span>`
+          : cloud.pendingUploads.length > 0
+            ? html`<span class="trigger-dot" aria-hidden="true"></span>`
+            : nothing;
+
     return html`<z-popover ${ref(allowClicksThroughClosingPopover)} placement="bottom-start" offset="6" aria-label="Project" @toggle=${this.toggle}>
       <z-button slot="trigger" kind="ghost" size="md" title=${name}>
-        <span class="mark" aria-hidden="true"></span><span class="name">${name}</span>${icons.chevron}
+        <span class="mark" aria-hidden="true"></span><span class="name">${name}</span>${triggerDot}${icons.chevron}
       </z-button>
       <div class="panel">${panel}</div>
-    </z-popover>`;
+    </z-popover>
+    ${this.renderDeleteDialog()}
+    ${this.renderUploadsDialog()}
+    ${this.renderConflictsDialog(projects)}`;
   };
 }

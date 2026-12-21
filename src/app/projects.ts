@@ -3,7 +3,18 @@ import { Engine } from '../engine/engine';
 import { releaseAll } from '../engine/computer-keyboard';
 import { MidiInput } from '../engine/midi-input';
 import { MIDI_SOURCE, OutputRouter } from '../engine/output-router';
+import { uniqueProjectName } from './cloud-reconcile';
 import { PROJECT_VIEW_KEYS, readProject, restoreProjectView, type MaddieProject } from './project-file';
+
+export { uniqueProjectName };
+
+export type ProjectEvent =
+  | { type: 'edit'; id: string }
+  | { type: 'rename'; id: string; name: string }
+  | { type: 'create'; id: string }
+  | { type: 'import'; id: string }
+  | { type: 'open'; id: string; previousId: string }
+  | { type: 'delete'; id: string };
 
 export const PROJECT_STORAGE_KEY = 'maddie.projects.v1';
 export const BACKUP_STORAGE_KEY = 'maddie.projects.v1.backup';
@@ -18,9 +29,12 @@ type ProjectStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export class Projects {
   private projects = new Map<string, MaddieProject>();
   private listeners = new Set<() => void>();
+  private eventListeners = new Set<(event: ProjectEvent) => void>();
   private dirty = new Set<string>();
+  private deleted = new Set<string>();
   private active: string;
   private pendingSave = false;
+  private hasContentEdit = false;
   private viewportSave?: ReturnType<typeof setTimeout>;
   private switching = false;
   private lastRaw?: string | null;
@@ -83,6 +97,16 @@ export class Projects {
     return () => this.listeners.delete(listener);
   }
 
+  onProjectEvent(listener: (event: ProjectEvent) => void) {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  getEntry(id: string): MaddieProject | undefined {
+    if (id === this.active) return this.snapshot();
+    return this.projects.get(id);
+  }
+
   snapshot(): MaddieProject {
     return {
       ...this.current,
@@ -103,23 +127,103 @@ export class Projects {
     };
   }
 
-  newProject() {
+  newProject(id = createId()) {
     const names = new Set(this.entries.map((entry) => entry.file.name));
     const candidates = Array.from({ length: names.size + 1 }, (_, index) => UNTITLED + ' ' + (index + 2));
     const blank = this.blank();
     blank.name = candidates.find((name) => !names.has(name)) ?? UNTITLED;
-    this.switchTo(createId(), blank);
+    this.switchTo(id, blank);
+    this.emitEvent({ type: 'create', id });
   }
 
-  importProject(file: MaddieProject) {
-    this.switchTo(createId(), file);
+  importProject(file: MaddieProject, id = createId()) {
+    this.switchTo(id, file);
+    this.emitEvent({ type: 'import', id });
   }
 
   open(id: string) {
     if (id === this.active) return;
     this.refreshLibrary();
     const file = this.projects.get(id);
-    if (file) this.switchTo(id, file);
+    if (!file) return;
+    const previousId = this.active;
+    this.switchTo(id, file);
+    this.emitEvent({ type: 'open', id, previousId });
+  }
+
+  deleteProject(id: string, options?: { external?: boolean }): boolean {
+    if (!this.projects.has(id)) return false;
+    const isCurrent = id === this.active;
+    if (isCurrent) {
+      releaseAll(this.editor);
+      this.midi.resetPerformance();
+      this.editor.stopChord();
+      this.editor.recorder.stop();
+      if (this.editor.transport.state !== 'stopped') this.editor.transport.stop();
+      clearTimeout(this.viewportSave);
+      this.viewportSave = undefined;
+      this.pendingSave = false;
+      this.hasContentEdit = false;
+    }
+
+    this.projects.delete(id);
+    this.dirty.delete(id);
+    this.deleted.add(id);
+
+    if (isCurrent) {
+      const next = this.entries[0];
+      if (next) {
+        this.active = next.id;
+        this.load(next.file);
+      } else {
+        const freshId = createId();
+        const blank = this.blank();
+        this.active = freshId;
+        this.projects.set(freshId, blank);
+        this.dirty.add(freshId);
+        this.load(blank);
+      }
+    }
+
+    this.flush();
+    this.notify();
+    if (!options?.external) this.emitEvent({ type: 'delete', id });
+    return true;
+  }
+
+  upsertExternalProject(
+    id: string,
+    file: MaddieProject,
+    options?: { activate?: boolean; reloadIfActive?: boolean },
+  ) {
+    this.deleted.delete(id);
+    const isCurrent = id === this.active;
+    if (options?.activate && !isCurrent) {
+      this.switchTo(id, file);
+      return;
+    }
+    this.projects.set(id, file);
+    this.dirty.add(id);
+    if (isCurrent && (options?.reloadIfActive || options?.activate)) {
+      clearTimeout(this.viewportSave);
+      this.viewportSave = undefined;
+      this.pendingSave = false;
+      this.hasContentEdit = false;
+      this.load(file);
+    }
+    this.flush();
+    this.notify();
+  }
+
+  renameExternalProject(id: string, name: string) {
+    const existing = this.projects.get(id);
+    if (!existing) return;
+    const trimmed = name.trim();
+    if (!trimmed || existing.name === trimmed) return;
+    this.projects.set(id, { ...existing, name: trimmed });
+    this.dirty.add(id);
+    this.flush();
+    this.notify();
   }
 
   refreshLibrary = () => {
@@ -127,7 +231,7 @@ export class Projects {
       const shelf = this.readShelf();
       let changed = false;
       for (const { id, file } of shelf?.projects ?? []) {
-        if (id === this.active || this.dirty.has(id) || this.projects.get(id) === file) continue;
+        if (id === this.active || this.dirty.has(id) || this.deleted.has(id) || this.projects.get(id) === file) continue;
         this.projects.set(id, file);
         changed = true;
       }
@@ -138,26 +242,36 @@ export class Projects {
   };
 
   save(name: string) {
-    this.projects.set(this.active, { ...this.current, name: name.trim() || this.current.name, updatedAt: Date.now() });
+    const prevName = this.current.name;
+    const nextName = name.trim() || prevName;
+    this.projects.set(this.active, { ...this.current, name: nextName, updatedAt: Date.now() });
     const saved = this.flush();
     this.notify();
+    if (nextName !== prevName) this.emitEvent({ type: 'rename', id: this.active, name: nextName });
     return saved;
   }
 
   flush = (): boolean => {
     const wasEdited = this.pendingSave;
+    const hadContentEdit = this.hasContentEdit;
     clearTimeout(this.viewportSave);
     this.viewportSave = undefined;
     this.pendingSave = false;
+    this.hasContentEdit = false;
     if (this.switching) return false;
     const file = this.snapshot();
     if (wasEdited) file.updatedAt = Date.now();
     this.projects.set(this.active, file);
     this.dirty.add(this.active);
+    this.deleted.delete(this.active);
     try {
       const shelf = this.readShelf();
       const projects = new Map((shelf?.projects ?? []).map(({ id, file }) => [id, file]));
-      for (const id of this.dirty) projects.set(id, this.projects.get(id)!);
+      for (const id of this.deleted) projects.delete(id);
+      for (const id of this.dirty) {
+        const entry = this.projects.get(id);
+        if (entry) projects.set(id, entry);
+      }
       const next = { activeId: this.active, projects: [...projects].map(([id, file]) => ({ id, file })) };
       const json = JSON.stringify(next);
       if (!this.storage) throw new Error('Storage unavailable');
@@ -165,12 +279,14 @@ export class Projects {
       this.lastRaw = json;
       this.lastShelf = next;
       this.dirty.clear();
+      this.deleted.clear();
       this.refreshLibrary();
       if (this.storageError) {
         this.storageError = '';
         this.notify();
       }
       if (wasEdited) this.notify();
+      if (hadContentEdit) this.emitEvent({ type: 'edit', id: this.active });
       return true;
     } catch {
       if (!this.storageError) {
@@ -178,12 +294,15 @@ export class Projects {
         this.engine.toast(this.storageError, 'error');
       }
       this.notify();
+      if (hadContentEdit) this.emitEvent({ type: 'edit', id: this.active });
       return false;
     }
   };
 
   private schedule = () => {
-    if (this.switching || (this.pendingSave && this.viewportSave === undefined)) return;
+    if (this.switching) return;
+    this.hasContentEdit = true;
+    if (this.pendingSave && this.viewportSave === undefined) return;
     clearTimeout(this.viewportSave);
     this.viewportSave = undefined;
     this.markPending();
@@ -314,5 +433,9 @@ export class Projects {
 
   private notify() {
     this.listeners.forEach((listener) => listener());
+  }
+
+  private emitEvent(event: ProjectEvent) {
+    this.eventListeners.forEach((listener) => listener(event));
   }
 }

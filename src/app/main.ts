@@ -7,6 +7,8 @@ import '../elements';
 import { OutputRouter } from '../engine/output-router';
 import './project-menu';
 import type { MaddieProjectMenu } from './project-menu';
+import { CloudSync } from './cloud-sync';
+import { MaddieCloudClient } from './maddie-cloud';
 import { PROJECT_STORAGE_KEY, Projects } from './projects';
 
 const editorEl = document.querySelector('maddie-editor')!;
@@ -145,6 +147,8 @@ const GM_SOUNDS: [id: string, label: string, instrument: string][] = [
 let storage: Storage | null = null;
 try { storage = localStorage; } catch {}
 const projects = new Projects(editor, storage);
+const cloudClient = new MaddieCloudClient({ storage });
+const cloudSync = new CloudSync(projects, cloudClient, { storage });
 editorEl.sounds = [
   instrumentSound('piano', 'Grand Piano', (onLoadProgress) => SplendidGrandPiano(audioContext, { volume: 100, onLoadProgress }), true),
   instrumentSound('ep-pianet', 'Pianet T', (onLoadProgress) => ElectricPiano(audioContext, { instrument: 'PianetT', volume: 100, onLoadProgress })),
@@ -156,10 +160,21 @@ editorEl.sounds = [
 const projectMenu = document.querySelector<MaddieProjectMenu>('maddie-project-menu')!;
 projectMenu.editor = editor;
 projectMenu.projects = projects;
-window.addEventListener('pagehide', projects.flush);
+projectMenu.cloud = cloudSync;
+
+const flushAll = () => {
+  projects.flush();
+  cloudSync.flushPending({ keepalive: true });
+};
+
+window.addEventListener('pagehide', flushAll);
+window.addEventListener('beforeunload', flushAll);
+window.addEventListener('online', () => cloudSync.handleOnline());
 window.addEventListener('storage', (event) => {
   if (event.key === PROJECT_STORAGE_KEY) projects.refreshLibrary();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') projects.flush();
+  if (document.visibilityState === 'hidden') flushAll();
 });
+
+void cloudSync.init();

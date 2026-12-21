@@ -66,4 +66,9 @@ export const icons = {
   plus: icon16(svg`<path d="M8 3.5v9M3.5 8h9"/>`),
   minus: icon16(svg`<path d="M3.5 8h9"/>`),
   close: icon16(svg`<path d="M4 4l8 8M12 4l-8 8"/>`),
+  cloud: icon16(svg`<path d="M4.5 12h7.5a2.5 2.5 0 0 0 .3-5 3.8 3.8 0 0 0-7.3-1A2.7 2.7 0 0 0 4.5 12z"/>`),
+  cloudOff: icon16(svg`<path d="M2 2l12 12"/><path d="M12.5 12H4.5a2.7 2.7 0 0 1-.5-5.3"/><path d="M6.8 4.4A3.8 3.8 0 0 1 12.3 7a2.5 2.5 0 0 1 2 3.8"/>`),
+  alert: icon16(svg`<circle cx="8" cy="8" r="6"/><path d="M8 5v3.5"/><circle cx="8" cy="11" r="0.6" fill="currentColor" stroke="none"/>`),
+  refresh: icon16(svg`<path d="M13 4.5V8H9.5"/><path d="M3 11.5V8h3.5"/><path d="M4.2 6.5A4.5 4.5 0 0 1 12.3 5l.7.7"/><path d="M11.8 9.5A4.5 4.5 0 0 1 3.7 11l-.7-.7"/>`),
+  logOut: icon16(svg`<path d="M6 13.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1H6"/><path d="M10.5 11l3-3-3-3"/><path d="M13.5 8H6"/>`),
 };
