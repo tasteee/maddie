@@ -1,0 +1,21 @@
+# Maddie API Worker (maddie-api.grayrockie.workers.dev)
+# Copy this file and worker.js into a `worker/` folder in the
+# tasteee/maddie repo. No secret values belong in this file:
+# GOOGLE_CLIENT_SECRET and SESSION_SECRET are synced from GitHub
+# Actions secrets by the deploy workflow.
+# Fill in the two placeholders after creating the Google OAuth
+# client and the maddie-db D1 database.
+
+name = "maddie-api"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[vars]
+# Public OAuth Client ID, safe to commit.
+GOOGLE_CLIENT_ID = "1069204970900-l78stmn91pmg2lmm4ta32h12eenttgpn.apps.googleusercontent.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "maddie-db"
+database_id = "72db9347-a36d-4190-9381-9fd2105cb265"
