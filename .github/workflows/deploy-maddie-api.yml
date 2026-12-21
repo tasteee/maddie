@@ -1,0 +1,46 @@
+# Deploys the Maddie API Worker (maddie-api) to Cloudflare.
+# Copy to .github/workflows/deploy-maddie-api.yml in tasteee/maddie.
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_ACCOUNT_ID   Cloudflare account ID
+#   CLOUDFLARE_API_TOKEN    the maddie-deploy token
+#   GOOGLE_CLIENT_SECRET    same value set on the Worker in Cloudflare
+#   SESSION_SECRET          same value set on the Worker in Cloudflare
+# The last two are synced onto the Worker on every deploy, so the GitHub
+# values MUST match the Cloudflare ones, or Google sign-in breaks and
+# existing user sessions are invalidated.
+#
+# Only runs when the Worker code/config changes, or manually from the
+# Actions tab, so ordinary app pushes never redeploy the API.
+
+name: Deploy Maddie API
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "worker/**"
+      - ".github/workflows/deploy-maddie-api.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          secrets: |
+            GOOGLE_CLIENT_SECRET
+            SESSION_SECRET
+        env:
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
