@@ -333,12 +333,12 @@ describe('Two tabs on one library', () => {
     a.setVolume({ level: 0.2, muted: false });
     a.commands.setTrackGain(a.activeTrackId, 0.4);
     await Promise.resolve();
-    b.setVolume({ level: 0.7, muted: false });
+    b.setVolume({ level: 0.6, muted: false });
     await Promise.resolve();
     await add(b, 60);
     const { editor, projects } = reopen();
     expect(projects.entries).toHaveLength(1);
-    expect(editor.volume.level).toBe(0.7);
+    expect(editor.volume.level).toBe(0.6);
     expect(pitches(editor)).toEqual([60]);
   });
 
