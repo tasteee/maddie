@@ -17,25 +17,11 @@ import {
 } from './project-folder';
 import type { Projects } from './projects';
 import projectStyles from './project-menu.css?raw';
+import { formatRelativeTime, relativeTimeRefreshMs } from './relative-time';
 
 type PopoverT = HTMLElement & { isOpen: boolean };
 type SearchInputT = HTMLElement & { focus: () => void };
 type ProjectEntryT = Projects['entries'][number];
-
-const formatEdited = (stamp?: number) => {
-  if (!stamp) return '';
-  const now = new Date();
-  const date = new Date(stamp);
-  const hours = Math.max(0, Math.floor((now.getTime() - stamp) / 3_600_000));
-  const isToday = date.toDateString() === now.toDateString();
-  const isRecent = hours === 0;
-  if (isRecent) return 'Now';
-  if (isToday) return `${hours}h ago`;
-  now.setDate(now.getDate() - 1);
-  const wasYesterday = date.toDateString() === now.toDateString();
-  if (wasYesterday) return 'Yesterday';
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
-};
 
 const formatCloudDate = (iso?: string) => {
   if (!iso) return 'unknown';
@@ -78,6 +64,7 @@ export class MaddieProjectMenu extends LitElement {
   private restoredFolder = false;
   private folderSources = new Map<string, string>();
   private unsubscribeProjects?: () => void;
+  private timeRefresh?: ReturnType<typeof setTimeout>;
   private unsubscribeCloud?: () => void;
   private unsubscribeAttention?: () => void;
 
@@ -90,11 +77,30 @@ export class MaddieProjectMenu extends LitElement {
     this.unsubscribeProjects?.();
     this.unsubscribeCloud?.();
     this.unsubscribeAttention?.();
+    clearTimeout(this.timeRefresh);
     super.disconnectedCallback();
   }
 
   protected updated(changed: Map<PropertyKey, unknown>) {
     if (changed.has('projects') || changed.has('cloud')) this.subscribe();
+    this.scheduleTimeRefresh();
+  }
+
+  /** Re-render the open project list when its soonest "Xs/Xm/Xh/Xd ago" label is due to change. */
+  private scheduleTimeRefresh() {
+    clearTimeout(this.timeRefresh);
+    this.timeRefresh = undefined;
+    const projects = this.projects;
+    if (!projects || this.screen !== 'library') return;
+    const now = Date.now();
+    let soonest: number | null = null;
+    for (const entry of projects.entries) {
+      if (entry.id === projects.activeId) continue;
+      const wait = relativeTimeRefreshMs(entry.file.updatedAt, now);
+      if (wait !== null && (soonest === null || wait < soonest)) soonest = wait;
+    }
+    if (soonest === null) return;
+    this.timeRefresh = setTimeout(() => this.requestUpdate(), soonest + 20);
   }
 
   private subscribe = () => {
@@ -378,7 +384,7 @@ export class MaddieProjectMenu extends LitElement {
       event.stopPropagation();
       this.requestDelete(entry.id, entry.file.name);
     };
-    const time = isCurrent ? html`<span class="current">Open</span>` : formatEdited(entry.file.updatedAt);
+    const time = isCurrent ? html`<span class="current">Open</span>` : formatRelativeTime(entry.file.updatedAt);
     const name = entry.file.name;
     const cloudStatus = this.cloud && this.cloud.authState === 'signed-in'
       ? this.cloud.getProjectSyncStatus(entry.id)
