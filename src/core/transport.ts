@@ -16,7 +16,7 @@ export interface Metronome {
   volume: number;
 }
 
-export const DEFAULT_METRONOME_VOLUME = 0.7;
+export const DEFAULT_METRONOME_VOLUME = 0.5;
 export const DEFAULT_METRONOME: Readonly<Metronome> = { enabled: true, volume: DEFAULT_METRONOME_VOLUME };
 
 export interface ClickEvent {

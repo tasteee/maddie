@@ -87,7 +87,7 @@ describe('Maddie projects', () => {
     const exported = parseProject(JSON.stringify(reopened.snapshot()));
 
     reopened.newProject();
-    expect(restored.transport.metronome.volume).toBe(0.7);
+    expect(restored.transport.metronome.volume).toBe(0.5);
     expect(restored.view.fold).toBe('none');
     reopened.open(first);
     expect(restored.transport.metronome.volume).toBe(0);
@@ -97,7 +97,7 @@ describe('Maddie projects', () => {
     expect(restored.transport.metronome.volume).toBe(0.4);
     expect(restored.view.fold).toBe('scale');
     reopened.importProject({ ...exported, settings: { loop: exported.settings?.loop } });
-    expect(restored.transport.metronome.volume).toBe(0.7);
+    expect(restored.transport.metronome.volume).toBe(0.5);
     expect(restored.view.fold).toBe('none');
     reopened.importProject(exported);
     expect(restored.transport.metronome.volume).toBe(0);
@@ -143,7 +143,7 @@ describe('Maddie projects', () => {
     reopened.newProject();
     expect(restored.view).toEqual(DEFAULT_VIEW);
     expect(restored.transport).toMatchObject({ marker: 0, metronome: { enabled: true } });
-    expect(restored.volume).toEqual({ muted: false, level: 0.8 });
+    expect(restored.volume).toEqual({ muted: false, level: 0.7 });
     reopened.open(first);
     expect(restored.view).toEqual({ ...view, cursor: 960 });
     expect(restored.transport.marker).toBe(960);
@@ -333,12 +333,12 @@ describe('Two tabs on one library', () => {
     a.setVolume({ level: 0.2, muted: false });
     a.commands.setTrackGain(a.activeTrackId, 0.4);
     await Promise.resolve();
-    b.setVolume({ level: 0.7, muted: false });
+    b.setVolume({ level: 0.6, muted: false });
     await Promise.resolve();
     await add(b, 60);
     const { editor, projects } = reopen();
     expect(projects.entries).toHaveLength(1);
-    expect(editor.volume.level).toBe(0.7);
+    expect(editor.volume.level).toBe(0.6);
     expect(pitches(editor)).toEqual([60]);
   });
 

@@ -16,7 +16,7 @@ import type { ChordRegion, MaddieDoc, Note, NoteId, Tick, Track, TrackChangesT, 
 import { DEFAULT_VIEW, minScrollTick, ZOOM_LIMITS, type ViewState } from './view';
 import { clampVelocity } from './music/velocity';
 
-export const DEFAULT_VOLUME = { level: 0.8, muted: false };
+export const DEFAULT_VOLUME = { level: 0.7, muted: false };
 
 export type Origin = 'user' | 'api' | 'history' | 'remote' | 'load';
 
