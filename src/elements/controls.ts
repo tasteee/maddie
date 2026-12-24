@@ -1327,7 +1327,7 @@ export class MaddieTopbar extends MaddieElement {
     unsafeCSS(topbarCss),
   ];
 
-  render = () => html`
+  render = () => html`<div class="layout">
     <div class="group project" part="group project">
       <slot name="start"></slot><z-separator is-vertical></z-separator><maddie-history></maddie-history>
     </div>
@@ -1335,7 +1335,7 @@ export class MaddieTopbar extends MaddieElement {
     <div class="group sound" part="group sound">
       <maddie-input></maddie-input><maddie-output></maddie-output><maddie-settings></maddie-settings><slot name="end"></slot>
     </div>
-  `;
+  </div>`;
 }
 
 @customElement('maddie-editbar')

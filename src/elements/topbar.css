@@ -1,13 +1,32 @@
 :host {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: block;
+  height: auto;
+  min-height: var(--_toolbar-height);
   background: var(--surface-page);
   overflow: visible;
   z-index: 4;
 }
-.project { min-width: 0; }
-.sound { justify-self: end; gap: 6px; }
+/* The bar is its own size container, so the layout lives one level in: a container query can't restyle the container itself. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: var(--_toolbar-height);
+  grid-template-areas: 'project transport sound';
+  align-items: center;
+  column-gap: var(--space-2);
+}
+.project { grid-area: project; min-width: 0; }
+maddie-transport { grid-area: transport; min-width: 0; }
+.sound { grid-area: sound; justify-self: end; gap: 6px; }
 .project z-separator { margin-inline: 8px 4px; }
-@container (max-width: 850px) {
-  :host { grid-template-columns: minmax(0, 1fr) auto auto; }
+/* Too narrow for one row: project and devices on top, transport centered below. */
+@container (max-width: 1000px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: var(--_toolbar-height) var(--_toolbar-height);
+    grid-template-areas:
+      'project sound'
+      'transport transport';
+  }
+  maddie-transport { justify-self: center; max-width: 100%; }
 }
