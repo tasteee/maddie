@@ -4,7 +4,7 @@ import { live } from 'lit/directives/live.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import {
   analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, DISABLED_VOICINGS, offeredVoicings,
-  formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey, snapTick,
+  formatBBT, loadScaled, patternCatalog, formatKeyName, scaledKey, snapTick, spellPitchClass,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
 import type { ChordDrag, Engine } from '../engine/engine';
@@ -48,7 +48,7 @@ const SHOW_CHORD_SEARCH = false;
 
 const toSymbol = (symbol: string) => symbol.replace(/♯/g, '#').replace(/♭/g, 'b').replace(/°/g, 'dim').replace(/ø7/g, 'm7b5');
 
-const noteNames = (chord: Chord) => chord.type.intervals.map((interval) => pitchClassName(chord.root + interval)).join(' ');
+const noteNames = (chord: Chord, key: Key | null) => chord.type.intervals.map((interval) => spellPitchClass(chord.root + interval, key)).join(' ');
 
 /**
  * The chords panel: a Suggestions rail docked on the grid side, then the library and the
@@ -103,7 +103,7 @@ export class MaddieChords extends MaddieElement {
         background: var(--_surface);
       }
       .strip-title { font-weight: 600; }
-      .strip-sub { color: var(--_text-faint); font-size: var(--font-size-xs); }
+      .strip-sub { min-height: 0; overflow: hidden; text-overflow: ellipsis; color: var(--_text-faint); font-size: var(--font-size-xs); }
       .count-badge {
         display: inline-flex;
         align-items: center;
@@ -151,7 +151,7 @@ export class MaddieChords extends MaddieElement {
       .main { display: flex; flex-direction: column; flex: none; width: var(--maddie-chords-width, 352px); min-width: 0; background: var(--_bg); color: var(--_text); }
       .main-head { display: flex; align-items: center; gap: var(--space-1); height: 48px; flex: none; padding: 0 var(--space-3) 0 6px; box-sizing: border-box; border-bottom: 1px solid var(--_border); }
       .main-title { font-weight: 600; }
-      .key-pill { display: inline-flex; align-items: center; height: 22px; margin-left: var(--space-1); padding: 0 var(--space-2); border-radius: 999px; background: var(--_surface-2); color: var(--_text-muted); font-size: var(--font-size-xs); font-weight: 600; }
+      .key-pill { display: inline-block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 22px; height: 22px; margin-left: var(--space-1); padding: 0 var(--space-2); border-radius: 999px; background: var(--_surface-2); color: var(--_text-muted); font-size: var(--font-size-xs); font-weight: 600; }
       .tabs { display: flex; gap: 2px; margin: var(--space-3) var(--space-3) 0; padding: 2px; border: 1px solid var(--_border); border-radius: var(--radius-md); background: var(--_surface); }
       .tab { flex: 1; height: 26px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--_text-muted); font-weight: 500; cursor: pointer; }
       .tab:hover { color: var(--_text); }
@@ -402,7 +402,7 @@ export class MaddieChords extends MaddieElement {
     const isSeventh = /7/.test(suffix) && highest < 13;
     const fallbackFamily = isSeventh ? 'seventh' : byRange;
     const family = isOmit ? 'omit' : isSus ? 'sus' : isAdd ? 'add' : existing?.family ?? fallbackFamily;
-    const name = pitchClassName(chord.rootPitch) + chord.symbol.replace(/^[A-G][#b]?/, '').replace(/^min/, 'm');
+    const name = spellPitchClass(chord.rootPitch, this.ed?.key ?? null) + chord.symbol.replace(/^[A-G][#b]?/, '').replace(/^min/, 'm');
     const typeName = existing?.name ?? chord.chordType;
     return { root: chord.rootPitch, name, degree: '', type: { id: chord.chordType, symbol: suffix, name: typeName, intervals, family } };
   }
@@ -787,7 +787,7 @@ export class MaddieChords extends MaddieElement {
     const classes = ['tile', isPlaying ? 'isPlaying' : '', isBorrowed ? 'isBorrowed' : ''].join(' ');
     const label = isBorrowed ? `${chord.name}, ${chord.type.name}, borrowed from outside the key` : `${chord.name}, ${chord.type.name}`;
     return html`<button type="button" class=${classes} ?disabled=${!this.scaled} aria-pressed=${isPicked}
-      aria-label=${label} title=${noteNames(chord)}
+      aria-label=${label} title=${noteNames(chord, this.ed?.key ?? null)}
       @pointerdown=${(event: PointerEvent) => this.startDrag(event, id, chord)}
       @keydown=${(event: KeyboardEvent) => this.onTileKey(event, id, chord)}>
       ${isBorrowed ? html`<span class="borrowed-mark" aria-hidden="true">${borrowedIcon}</span>` : nothing}
@@ -864,7 +864,7 @@ export class MaddieChords extends MaddieElement {
       </div>
       <div class="list" part="list">
         ${!this.scaled ? html`<p class="hint" role="status">${this.loadError || 'Loading chord tools…'}</p>` : nothing}
-        ${groups.map((group) => html`<div class="group-head"><span class="group-name">${pitchClassName(group.root)}</span>
+        ${groups.map((group) => html`<div class="group-head"><span class="group-name">${spellPitchClass(group.root, ed.key)}</span>
             <span class="group-count">${group.chords.length} ${group.chords.length === 1 ? 'chord' : 'chords'}</span></div>
           <div class="tiles">${group.chords.map((chord) => this.renderTile('lib-' + group.root + '-' + chord.name, chord))}</div>`)}
         ${this.scaled && !groups.length ? html`<p class="hint">No chords match.</p>` : nothing}
@@ -932,7 +932,7 @@ export class MaddieChords extends MaddieElement {
         @pointerdown=${(event: PointerEvent) => this.startDrag(event, 'craft', crafting.chord)}
         @keydown=${(event: KeyboardEvent) => this.onTileKey(event, crafting.id, crafting.chord)}>
         <span class="hero-title"><span class="hero-name">${crafting.chord.name}</span><span class="hero-kind">${crafting.chord.type.name}</span></span>
-        <span class="hero-side"><span class="hero-notes">${noteNames(crafting.chord)}</span>
+        <span class="hero-side"><span class="hero-notes">${noteNames(crafting.chord, this.ed?.key ?? null)}</span>
           <span class="hero-hint">${isPlaying ? waveMark : nothing}Hold to hear · drag to place</span></span>
       </button>` : html`<div class="hero-empty">Click any chord to start shaping it here.</div>`;
 
@@ -969,12 +969,12 @@ export class MaddieChords extends MaddieElement {
   private renderMain(ed: Editor, theme: string | undefined, craftTheme: string | undefined) {
     const isOpen = ed.view.chordsPanel;
     const toggle = () => ed.setView({ chordsPanel: !isOpen, patternPicker: null });
-    const keyName = ed.key && ed.key.scale !== 'chromatic' ? `${pitchClassName(ed.key.root)} ${ed.key.scale}` : 'No key';
+    const keyName = ed.key && ed.key.scale !== 'chromatic' ? formatKeyName(ed.key) : 'No key';
     if (!isOpen) {
       return html`<section class="strip" data-theme=${theme ?? nothing} aria-label="Chords">
         <button type="button" class="fold" aria-expanded="false" aria-label="Open chords" title="Open chords   / + C" @click=${toggle}>${icons.back}</button>
         <span class="strip-title vertical">Chords</span>
-        <span class="strip-sub vertical">${keyName}</span>
+        <span class="strip-sub vertical" title=${keyName}>${keyName}</span>
       </section>`;
     }
     const tab = ed.view.chordsTab;
@@ -982,7 +982,7 @@ export class MaddieChords extends MaddieElement {
     return html`<section class="main" data-theme=${theme ?? nothing} aria-label="Chords">
       <div class="main-head">
         <button type="button" class="fold" aria-expanded="true" aria-label="Fold chords" title="Fold chords   / + C" @click=${toggle}>${forwardIcon}</button>
-        <span class="main-title">Chords</span><span class="key-pill">${keyName}</span>
+        <span class="main-title">Chords</span><span class="key-pill" title=${keyName}>${keyName}</span>
       </div>
       <div class="tabs" role="tablist" aria-label="Chord lists">
         <button type="button" class="tab" role="tab" aria-selected=${tab === 'all'} @click=${() => ed.setView({ chordsTab: 'all' })}>All<span class="tab-count">${libraryCount}</span></button>

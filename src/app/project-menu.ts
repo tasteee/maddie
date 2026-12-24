@@ -2,7 +2,7 @@ import { LitElement, html, nothing, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ref } from 'lit/directives/ref.js';
 import { live } from 'lit/directives/live.js';
-import { displayPitchClass, SCALES, exportFilename } from '../core';
+import { formatKeyName, exportFilename } from '../core';
 import type { Editor } from '../core';
 import { icons } from '../elements/icons';
 import { pickMidiFile, requestMidiExport } from '../elements/midi-io';
@@ -365,7 +365,7 @@ export class MaddieProjectMenu extends LitElement {
     const isCurrent = entry.id === projects.activeId;
     const doc = entry.file.doc;
     const bpm = doc.tempo[0]?.bpm ?? 120;
-    const key = doc.key ? `${displayPitchClass(doc.key.root)} ${SCALES[doc.key.scale].name.toLowerCase()}` : 'No key';
+    const key = doc.key ? formatKeyName(doc.key) : 'No key';
     const open = () => {
       this.close();
       if (isCurrent) return;
