@@ -423,9 +423,8 @@ export class MaddieRoot extends LitElement {
     const target = path[0] as HTMLElement | undefined;
     const tag = target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable || e.isComposing) return;
-    const isOctaveKey = !e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Equal' || e.code === 'Minus');
     // Zest fields (selects, sliders, switches, number inputs) and open popovers keep their own keys.
-    if (!isOctaveKey && !e.metaKey && !e.ctrlKey && path.some((el) => el instanceof HTMLElement && OWN_KEYS.has(el.localName))) return;
+    if (!e.metaKey && !e.ctrlKey && path.some((el) => el instanceof HTMLElement && OWN_KEYS.has(el.localName))) return;
     // An open popover closes itself on Escape (Zest listens on the document), so let it through.
     if (e.key === 'Escape' && this.hasOpenPopover()) return;
     const handledEditorKey = this.handleTrackTab(e, target) || this.handleVelocityEntry(e);

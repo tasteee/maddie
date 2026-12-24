@@ -229,11 +229,32 @@ describe('velocity range', () => {
 });
 
 describe('computer keyboard', () => {
-  it('wraps octaves C6 → C0 and back', async () => {
-    const { stepOctave, KEY_OFFSETS } = await import('../src/engine/computer-keyboard');
-    expect(stepOctave(36, 1)).toBe(48);
-    expect(stepOctave(84, 1)).toBe(12);
-    expect(stepOctave(12, -1)).toBe(84);
+  beforeEach(() => vi.stubGlobal('requestAnimationFrame', () => 0));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([false, true])('zooms with = and − and leaves the octave alone (keyboard on: %s)', async (computerKeyboard) => {
+    const { computerKeyDown } = await import('../src/engine/computer-keyboard');
+    const { defaultKeymap, HeldShortcuts } = await import('../src/engine/keymap');
+    const ed = createEditor();
+    ed.setView({ computerKeyboard });
+    const { keyboardBase, pxPerTick } = ed.view;
+    const shortcuts = new HeldShortcuts(ed, () => defaultKeymap);
+    const press = (key: string, code: string) => {
+      const event = { key, code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false } as KeyboardEvent;
+      shortcuts.keyDown(event, () => computerKeyDown(ed, event));
+      shortcuts.keyUp(event);
+    };
+    press('=', 'Equal');
+    expect(ed.view.pxPerTick).toBeGreaterThan(pxPerTick);
+    press('-', 'Minus');
+    expect(ed.view.pxPerTick).toBeCloseTo(pxPerTick);
+    press('+', 'NumpadAdd');
+    expect(ed.view.pxPerTick).toBeGreaterThan(pxPerTick);
+    expect(ed.view.keyboardBase).toBe(keyboardBase);
+  });
+
+  it('lays the letter keys out from the Z row up', async () => {
+    const { KEY_OFFSETS } = await import('../src/engine/computer-keyboard');
     expect(KEY_OFFSETS.get('KeyZ')).toBe(0);
     expect(KEY_OFFSETS.get('KeyX')).toBe(1);
     expect(KEY_OFFSETS.get('KeyA')).toBe(7); // row above continues where Z row ended

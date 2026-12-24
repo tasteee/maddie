@@ -829,7 +829,7 @@ export class MaddieInput extends ControlElement {
     const playInKey = switchRow('Play in key', hint, view.keyboardScale, (on) => setKeyboardScale(ed, on), !key);
     const keyboardSettings = view.computerKeyboard ? html`<div class="sub-panel">${playInKey}
       <div class="octave">
-        <div class="field"><span>Base octave</span><span class="hint">Shift with − and =</span></div>
+        <div class="field"><span>Base octave</span><span class="hint">Where the Z key starts</span></div>
         <z-number-input size="sm" has-stepper-buttons min="0" max="7" aria-label="Base octave"
           .value=${live(octave)} @change=${changeOctave}></z-number-input>
       </div>
@@ -1029,7 +1029,7 @@ export class MaddieSettings extends ControlElement {
       (isOn) => this.toggleGhostNotes(ed, isOn));
     const darkPanel = switchRow('Dark chords panel', 'The whole chords panel in the dark theme', ed.view.chordsPanelDark,
       (isOn) => this.toggleExperimental(ed, 'chordsPanelDark', isOn));
-    const darkCraft = switchRow('Dark chord card', 'The crafting card stays dark, whatever the panel is', ed.view.chordCraftDark,
+    const darkCraft = switchRow('Dark crafting card', 'Stays dark, whatever the chords panel is', ed.view.chordCraftDark,
       (isOn) => this.toggleExperimental(ed, 'chordCraftDark', isOn));
     const darkSuggestions = switchRow('Dark suggestions', 'The Suggestions rail in the dark theme', ed.view.suggestionsDark,
       (isOn) => this.toggleExperimental(ed, 'suggestionsDark', isOn));
