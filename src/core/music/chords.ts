@@ -212,6 +212,29 @@ export function romanNumeral(semitones: number, intervals: readonly number[], st
   return acc + (minor ? n.toLowerCase() : n) + (dim ? '°' : aug ? '+' : '');
 }
 
+/**
+ * One chord per root and set of notes. Two names for the same notes (`Em(add9)(no5)` and
+ * `Em(no5) add 9`) keep the first, unless a later one uses Maddie's own spelling from
+ * CHORD_TYPES, which wins. Order is otherwise kept.
+ */
+export function dedupeChords<T extends Pick<Chord, 'root' | 'type'>>(chords: readonly T[]): T[] {
+  const isCanonical = (chord: T) => CHORD_TYPES.includes(chord.type);
+  const keyOf = (chord: T) => `${chord.root}:${[...chord.type.intervals].sort((a, b) => a - b).join(',')}`;
+  const kept = new Map<string, number>();
+  const out: T[] = [];
+  for (const chord of chords) {
+    const key = keyOf(chord);
+    const at = kept.get(key);
+    if (at === undefined) {
+      kept.set(key, out.length);
+      out.push(chord);
+    } else if (!isCanonical(out[at]) && isCanonical(chord)) {
+      out[at] = chord;
+    }
+  }
+  return out;
+}
+
 export const chordName = (root: number, type: ChordType) => `${pitchClassName(root)}${type.symbol}`;
 
 /** Pitch classes in a key. No key = all twelve. */
