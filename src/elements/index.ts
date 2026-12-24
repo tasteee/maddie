@@ -9,7 +9,7 @@ export { MaddieSections } from './sections';
 export { MaddieVelocityLane } from './velocity-lane';
 export { MaddieChords } from './chords';
 export { MaddiePatternPicker } from './pattern-picker';
-export { MaddieInspector, MaddieVelocityControls } from './inspector';
+export { MaddieVelocityControls } from './inspector';
 export { MaddieChordBar } from './chord-bar';
 export { MaddieSilentBadge } from './silent-badge';
 export { MaddieEmptyHint } from './empty-hint';

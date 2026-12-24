@@ -307,7 +307,7 @@ idle ──down──▶ pressed ──move>3px──▶ dragging:{move|resizeSt
 - Left/right edge (6px, min 1/3 of note width) → resize
 - Empty space → marquee. Double-click empty space adds a note; double-click a note deletes it.
 - Right-drag, or `Alt`-drag (`⌥` on Mac), a note up or down → velocity (the whole selection if the note is selected). The note plays on press and at its new velocity on release, and that velocity becomes the one for new notes. Right-click never deletes.
-- `Alt`-click a note (no drag) → its velocity becomes the one for new notes, as in Ableton. The inspector always shows the velocity new notes get. (`Cmd`/`Ctrl`-drag stays duplicate, so Mac uses `⌥`, not Ableton's `⌘`.)
+- `Alt`-click a note (no drag) → its velocity becomes the one for new notes, as in Ableton. The Notes bar always shows the velocity new notes get. (`Cmd`/`Ctrl`-drag stays duplicate, so Mac uses `⌥`, not Ableton's `⌘`.)
 
 **No tool modes.** One pointer behavior does everything: drag to select, move or resize; double-click to add or delete; `Delete`/`Backspace` deletes the selection; right-drag changes velocity.
 
@@ -630,15 +630,16 @@ Notes are colored by **pitch**, so you can match a note to its velocity stem at 
 
 Chrome is Zest's: neutral ramps plus the dominant accent for state that is on. Pitch color on the notes shares that purple → pink range, so notes and controls read as one system.
 
-### Notes bar (`<maddie-velocity-controls>`) and selection summary (`<maddie-inspector>`)
+### Notes bar (`<maddie-velocity-controls>`)
 
 Batch edits for the selection live in the Notes bar, the velocity lane's header row, never in a popover over the notes. It stays when the lane is folded.
 
-- Shows only while something is selected. Left to right: velocity (one number when the selection shares a velocity; a low–high range like `65–127` when it doesn't, which refits them) with Humanize and Ramp · Quantize and Strum · Transpose (±1 follows scale lock, ±12) and Length (×½ / ×2, keeps spacing), which tuck into a More menu on a narrow bar · legato / mute / duplicate / delete at the far right.
+- Its tools show only while something is selected; with nothing selected it shows the velocity new notes get. Left to right: velocity (one number when the selection shares a velocity; a low–high range like `65–127` when it doesn't, which refits them) with Humanize and Ramp · Quantize and Strum · Transpose (±1 follows scale lock, ±12) and Length (×½ / ×2, keeps spacing), which tuck into a More menu on a narrow bar · legato / mute / duplicate / delete at the far right.
 - A range stays a range while you edit it, even once both ends match, so the bar doesn't jump; a new selection starts fresh.
 - Menus are compact: a title, one line on what the tool does, the fields, Apply. Humanize can keep notes from moving before the grid line at or before the first note.
 - Chord tracks show chord velocity and its shaping (Humanize, Ramp, Accent, Reset) instead.
-- `<maddie-inspector>` under the editor is the selection summary: count, pitch range, and the velocity new notes get. No instructions when nothing is selected.
+- Chord tracks also get Render to MIDI at the far right.
+- There is no bar under the editor. The `inspector` slot stays, empty, for an app that wants its own.
 
 ## 8. Motion design
 
@@ -805,7 +806,7 @@ Status as of v0.0.1: ✅ done · 🟡 partial · ⬜ not started
 | Platform priority | **Desktop first.** Touch later. |
 | Package / tags | **`@tasteee/maddie`**, tags `maddie-*` (prefix configurable). |
 | Overlapping notes | **Never.** Two notes on the same pitch in a MIDI track never share time. The notes an edit adds or changes keep their full size; the notes they run into are trimmed or removed (`Editor.resolveOverlaps`, inside the same transaction, so one undo). Chord regions never overlap either. |
-| Chords panel vs. chord bar | **The panel makes new chords; the floating chord bar changes placed ones.** The crafting card's settings only shape the next chord you drag in. A selected chord is edited in the floating chord bar over the roll (name, Pattern, Inversion, Voicing, Use in panel). Octave is drag up/down or Shift+↑/↓; duplicate and delete live in the track menu and keys; clicking a chord already plays it. The docked selection bar keeps the summary and Render to MIDI. "Use in panel" copies a chord's settings into the card, on purpose. |
+| Chords panel vs. chord bar | **The panel makes new chords; the floating chord bar changes placed ones.** The crafting card's settings only shape the next chord you drag in. A selected chord is edited in the floating chord bar over the roll (name, Pattern, Inversion, Voicing, Use in panel). Octave is drag up/down or Shift+↑/↓; duplicate and delete live in the track menu and keys; clicking a chord already plays it. The Notes bar keeps Render to MIDI. "Use in panel" copies a chord's settings into the card, on purpose. |
 | Chord suggestions | Follow **only the editor selection** (a chord-track chord, or MIDI notes that name a chord), never a click in the panel. In key first, then Borrowed (rose: tertiary means "outside the key" and nothing else). |
 | Dropping a chord | Empty space: 1 bar, or fitted to end where the next chord starts. A chord's body: replace it. A seam between touching chords: insert and slide later chords right. Alt only skips snapping. |
 | Themes inside shadow roots | Zest's `[data-theme]` rules live in a document stylesheet, so a region inside a shadow root loads Zest's tokens itself (`themeRegion` in `tokens.ts`). The crafting card follows the panel's theme (an experimental setting can force it dark); toasts are inverted. |

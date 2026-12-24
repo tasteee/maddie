@@ -2,10 +2,9 @@ import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import {
-  accentChords, CHORD_ACCENTS, chordLevelAt, clearChordDynamics, formatBBT, GRID_OPTIONS, gridTicks, humanizeChords, levelChords,
-  pitchName, pitchRangeChords, rampChords, toMidiVelocity, type ChordAccentT, type ChordRegion, type Editor,
+  accentChords, CHORD_ACCENTS, chordLevelAt, clearChordDynamics, GRID_OPTIONS, gridTicks, humanizeChords, levelChords,
+  pitchRangeChords, rampChords, toMidiVelocity, type ChordAccentT, type ChordRegion, type Editor,
 } from '../core';
-import type { Engine } from '../engine/engine';
 import { altKeyLabel, modKeyLabel } from '../engine/keymap';
 import { MaddieElement } from './base';
 import { dividerStyles, partStyles } from './controls';
@@ -171,7 +170,21 @@ export class MaddieVelocityControls extends SelectionControls {
 
   protected attach(editor: Editor) {
     const update = () => this.requestUpdate();
-    this.track(editor.on('selection', update), editor.on('change', update), editor.on('tracks', update), editor.on('view', update));
+    // A chord preview stops once what it previewed changes.
+    const reset = () => { editor.stopChord(); this.requestUpdate(); };
+    this.track(editor.on('selection', reset), editor.on('change', reset), editor.on('tracks', reset), editor.on('view', update),
+      () => editor.stopChord());
+  }
+
+  /** The velocity new notes get, so a remembered default is never a surprise. */
+  private renderNewNoteVelocity(ed: Editor) {
+    const tip = `Velocity for new notes. ${altKeyLabel}-click a note to use its velocity, or ${altKeyLabel}-drag a note to change it.`;
+    const velocity = toMidiVelocity(ed.view.noteVelocity);
+    return html`<z-tooltip content=${tip} placement="top"
+      ><z-badge class="new-velocity" size="sm" aria-label=${`New notes velocity ${velocity}`}
+        >New notes · ${velocity}</z-badge
+      ></z-tooltip
+    >`;
   }
 
   private vel(v: number) {
@@ -359,6 +372,7 @@ export class MaddieVelocityControls extends SelectionControls {
             ${this.percent('Last note', ed.view.rampTo, 0, 100, 1, (v) => ed.setView({ rampTo: v }))}`,
           () => this.rampVelocity(),
         )}
+        ${this.renderNewNoteVelocity(ed)}
       </div>
       <z-separator is-vertical></z-separator>
       <div class="group" part="group timing">
@@ -421,12 +435,22 @@ export class MaddieVelocityControls extends SelectionControls {
       </div>`;
   }
 
+  /** Chord tracks: Render to MIDI at the far right whenever the track has chords. */
+  private renderChordActions(ed: Editor) {
+    if (!ed.chordRegions?.length) return nothing;
+    return html`<div class="group" part="group actions">
+      <z-button size="xs" kind="outline" title="Convert this track to editable MIDI notes"
+        @click=${() => ed.chordTrack.renderToMidi()}>Render to MIDI</z-button>
+    </div>`;
+  }
+
   private renderTools(ed: Editor) {
     if (ed.chordRegions) {
       const selected = ed.selectedChordRegions;
-      return selected.length ? this.renderChordVelocity(ed, selected) : nothing;
+      return html`${selected.length ? this.renderChordVelocity(ed, selected) : nothing}${this.renderChordActions(ed)}`;
     }
-    return this.notes.length ? this.renderNoteTools(ed) : nothing;
+    if (this.notes.length) return this.renderNoteTools(ed);
+    return html`<div class="group" part="group velocity">${this.renderNewNoteVelocity(ed)}</div>`;
   }
 
   render() {
@@ -434,61 +458,7 @@ export class MaddieVelocityControls extends SelectionControls {
   }
 }
 
-/** The selection summary below the piano roll. Batch edits live in the Notes bar above it. */
-@customElement('maddie-inspector')
-export class MaddieInspector extends SelectionControls {
-  protected attach(editor: Editor, _engine: Engine) {
-    const reset = () => { editor.stopChord(); this.requestUpdate(); };
-    this.track(editor.on('selection', reset), editor.on('change', reset), editor.on('tracks', reset),
-      editor.on('view', () => this.requestUpdate()), () => editor.stopChord());
-  }
-
-  /** The velocity new notes get, so a remembered default is never a surprise. */
-  private renderNewNoteVelocity(ed: Editor) {
-    const tip = `Velocity for new notes. ${altKeyLabel}-click a note to use its velocity, or ${altKeyLabel}-drag a note to change it.`;
-    const velocity = toMidiVelocity(ed.view.noteVelocity);
-    return html`<z-tooltip content=${tip} placement="top"
-      ><z-badge class="new-velocity" size="sm" aria-label=${`New notes velocity ${velocity}`}
-        >New notes · ${velocity}</z-badge
-      ></z-tooltip
-    >`;
-  }
-
-  /** Chord tracks: what's selected, and Render to MIDI. */
-  private renderChordInspector(ed: Editor) {
-    const selected = ed.selectedChordRegions;
-    const hasChords = !!ed.chordRegions?.length;
-    const hasSelection = selected.length > 0;
-    return html`<div class="summary" role="status">
-      ${hasSelection
-        ? html`<z-text size="sm" weight="600">${selected.length === 1 ? `${selected[0].symbol} · bar ${formatBBT(selected[0].start, ed.meta.timeSignature, ed.ppq).split('.')[0]}` : selected.length + ' chords selected'}</z-text>`
-        : nothing}
-    </div>
-    ${hasChords ? html`<div class="group" part="actions">
-      <z-button size="sm" kind="outline"
-        title="Convert this track to editable MIDI notes" @click=${() => ed.chordTrack.renderToMidi()}>Render to MIDI</z-button>
-    </div>` : nothing}`;
-  }
-
-  render() {
-    const ed = this.ed;
-    if (!ed) return nothing;
-    if (ed.chordRegions) return this.renderChordInspector(ed);
-    const notes = this.notes;
-    if (!notes.length) return html`<div class="summary" role="status">${this.renderNewNoteVelocity(ed)}</div>`;
-
-    const pitches = notes.map((n) => n.pitch);
-    const lo = Math.min(...pitches);
-    const hi = Math.max(...pitches);
-    return html`<div class="summary" role="status" aria-live="polite">
-      <span class="count">${notes.length} ${notes.length === 1 ? 'note' : 'notes'}</span>
-      <z-badge class="range" size="sm">${lo === hi ? pitchName(lo) : `${pitchName(lo)}–${pitchName(hi)}`}</z-badge>
-      ${this.renderNewNoteVelocity(ed)}
-    </div>`;
-  }
-}
-
-/** Icon-only action with a tooltip above it (the bar sits at the bottom). */
+/** Icon-only action with a tooltip above it. */
 function iconAction(label: string, tipText: string, icon: unknown, onClick: () => void, tone: 'neutral' | 'danger' = 'neutral') {
   return html`<z-tooltip content=${tipText} placement="top"
     ><z-button class="icon" kind="ghost" size="xs" is-icon tone=${tone} aria-label=${label} @click=${onClick}>${icon}</z-button></z-tooltip
@@ -498,7 +468,6 @@ function iconAction(label: string, tipText: string, icon: unknown, onClick: () =
 
 declare global {
   interface HTMLElementTagNameMap {
-    'maddie-inspector': MaddieInspector;
     'maddie-velocity-controls': MaddieVelocityControls;
   }
 }
