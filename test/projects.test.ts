@@ -279,3 +279,85 @@ describe('Maddie projects', () => {
     expect(editor.trackIds).toEqual([existing]);
   });
 });
+
+describe('Two tabs on one library', () => {
+  const add = async (editor: ReturnType<typeof createEditor>, pitch: number) => {
+    editor.commands.add([{ pitch, velocity: 0.8, start: 0, duration: 240 }]);
+    await Promise.resolve();
+  };
+  const pitches = (editor: ReturnType<typeof createEditor>) => editor.notes().map((note) => note.pitch).sort();
+  const openTwo = () => {
+    const storage = memoryStorage();
+    const [a, b] = [createEditor(), createEditor()];
+    const [tabA, tabB] = [new Projects(a, storage), new Projects(b, storage)];
+    return { storage, a, b, tabA, tabB, reopen: () => { const editor = createEditor(); return { editor, projects: new Projects(editor, storage) }; } };
+  };
+
+  it('shows the other tab’s edits and leaves this tab’s marker alone', async () => {
+    const { a, b, tabB, reopen } = openTwo();
+    b.transport.seek(960);
+    await Promise.resolve();
+    await add(a, 60);
+    tabB.refreshLibrary();
+    expect(pitches(b)).toEqual([60]);
+    expect(b.transport.marker).toBe(960);
+    await add(b, 64);
+    expect(pitches(reopen().editor)).toEqual([60, 64]);
+  });
+
+  it('never erases the other tab’s notes by moving the marker or closing', async () => {
+    const { a, b, tabB, reopen } = openTwo();
+    await add(a, 60);
+    b.transport.seek(960);
+    await Promise.resolve();
+    tabB.flush();
+    expect(pitches(reopen().editor)).toEqual([60]);
+    expect(pitches(b)).toEqual([60]);
+  });
+
+  it('keeps both versions when both tabs edited before seeing each other', async () => {
+    const { a, b, tabB, reopen } = openTwo();
+    const events: string[] = [];
+    tabB.onProjectEvent((event) => events.push(event.type));
+    await add(a, 60);
+    await add(b, 72);
+    expect(pitches(b)).toEqual([72]);
+    expect(events).toEqual(['create', 'edit']);
+    await add(b, 74);
+    const saved = reopen().projects.entries.map(({ file }) => [file.name, file.doc.tracks[0].notes.map((note) => note.pitch).sort()]);
+    expect(new Map(saved as [string, number[]][])).toEqual(new Map([['Untitled Project', [72, 74]], ['Untitled Project (2)', [60]]]));
+  });
+
+  it('never makes a copy over volume or instrument', async () => {
+    const { a, b, reopen } = openTwo();
+    a.setVolume({ level: 0.2, muted: false });
+    a.commands.setTrackGain(a.activeTrackId, 0.4);
+    await Promise.resolve();
+    b.setVolume({ level: 0.7, muted: false });
+    await Promise.resolve();
+    await add(b, 60);
+    const { editor, projects } = reopen();
+    expect(projects.entries).toHaveLength(1);
+    expect(editor.volume.level).toBe(0.7);
+    expect(pitches(editor)).toEqual([60]);
+  });
+
+  it('merges a rename in one tab with an edit in the other', async () => {
+    const { a, tabB, reopen } = openTwo();
+    await add(a, 60);
+    tabB.save('Renamed');
+    const { editor, projects } = reopen();
+    expect(projects.current.name).toBe('Renamed');
+    expect(pitches(editor)).toEqual([60]);
+  });
+
+  it('does not bring back a project the other tab deleted', async () => {
+    const { tabA, tabB, reopen } = openTwo();
+    const id = tabA.activeId;
+    tabA.newProject();
+    tabA.deleteProject(id);
+    tabB.flush();
+    const { projects } = reopen();
+    expect(projects.entries.map((entry) => entry.id)).toEqual([tabA.activeId]);
+  });
+});

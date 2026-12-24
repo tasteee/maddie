@@ -7,6 +7,7 @@ import '../elements';
 import { OutputRouter } from '../engine/output-router';
 import './project-menu';
 import type { MaddieProjectMenu } from './project-menu';
+import { CLOUD_INDEX_STORAGE_KEY } from './cloud-reconcile';
 import { CloudSync } from './cloud-sync';
 import { MaddieCloudClient } from './maddie-cloud';
 import { PROJECT_STORAGE_KEY, Projects } from './projects';
@@ -172,6 +173,7 @@ window.addEventListener('beforeunload', flushAll);
 window.addEventListener('online', () => cloudSync.handleOnline());
 window.addEventListener('storage', (event) => {
   if (event.key === PROJECT_STORAGE_KEY) projects.refreshLibrary();
+  if (event.key === CLOUD_INDEX_STORAGE_KEY) cloudSync.refreshIndex();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushAll();

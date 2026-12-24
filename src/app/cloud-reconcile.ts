@@ -1,4 +1,5 @@
 import { readProject, type MaddieProject } from './project-file';
+import type { ProjectPrints } from './project-merge';
 import type { CloudProjectFull, CloudProjectMeta, KeyValueStorage } from './maddie-cloud';
 
 export const CLOUD_INDEX_STORAGE_KEY = 'maddie.cloudIndex.v1';
@@ -12,6 +13,8 @@ export interface CloudIndexEntry {
   updatedAt: string;
   dirty?: boolean;
   userId?: string;
+  /** The project as last synced. Missing on entries saved before this was tracked. */
+  base?: ProjectPrints;
 }
 
 export type CloudIndex = Record<string, CloudIndexEntry>;
@@ -40,10 +43,6 @@ export interface ReconciliationPlan {
   needsCompare: { localId: string; file: MaddieProject; remote: CloudProjectMeta; fromIndex: boolean }[];
 }
 
-export type ComparisonResolution =
-  | { kind: 'identical'; localId: string; remoteMeta: CloudProjectMeta; nameChanged: boolean }
-  | { kind: 'conflict'; conflict: ProjectConflict };
-
 export function uniqueProjectName(baseName: string, existingNames: Iterable<string>): string {
   const trimmed = baseName.trim() || 'Untitled Project';
   const taken = new Set<string>();
@@ -71,42 +70,6 @@ export function isPristineBlankProject(file: MaddieProject): boolean {
     return false;
   }
   return true;
-}
-
-function stableNormalize(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => (item === undefined ? null : stableNormalize(item)));
-  }
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b));
-    const result: Record<string, unknown> = {};
-    for (const [key, val] of entries) {
-      result[key] = stableNormalize(val);
-    }
-    return result;
-  }
-  return value;
-}
-
-/**
- * Deterministic canonical JSON of the project's substantive content.
- * Excludes `updatedAt` (timestamps vary across devices) and `name` (handled via metadata/PATCH).
- */
-export function canonicalProjectContent(file: MaddieProject): string {
-  return JSON.stringify(
-    stableNormalize({
-      format: file.format,
-      version: file.version,
-      doc: file.doc,
-      settings: file.settings ?? null,
-    }),
-  );
-}
-
-export function areProjectsContentEqual(a: MaddieProject, b: MaddieProject): boolean {
-  return canonicalProjectContent(a) === canonicalProjectContent(b);
 }
 
 /**
@@ -164,7 +127,11 @@ export function planReconciliation(
       matchedCloudIds.add(remote.id);
 
       if (remote.revision === entry.revision) {
-        if (entry.dirty) {
+        // Renaming doesn't bump the revision, so look for a new name before pushing over it.
+        const isRenamed = entry.base !== undefined && remote.name.trim() !== entry.base.name;
+        if (entry.dirty && isRenamed) {
+          plan.needsCompare.push({ localId: local.localId, file: local.file, remote, fromIndex: true });
+        } else if (entry.dirty) {
           plan.pushUpdate.push({ localId: local.localId, file: local.file, indexEntry: entry });
         } else if (remote.name.trim() !== local.file.name.trim()) {
           plan.renameLocal.push({ localId: local.localId, remote });
@@ -223,44 +190,11 @@ export function planReconciliation(
   return plan;
 }
 
-/**
- * Pure Phase-2 resolution after downloading the full cloud payload for a `needsCompare` pair.
- */
-export function resolveComparedProject(
-  localId: string,
-  localFile: MaddieProject,
-  remoteFull: CloudProjectFull,
-  fromIndex: boolean,
-): ComparisonResolution {
-  const cloudFile = normalizeCloudProject(remoteFull);
-  const remoteMeta: CloudProjectMeta = {
-    id: remoteFull.id,
-    name: remoteFull.name,
-    revision: remoteFull.revision,
-    createdAt: remoteFull.createdAt,
-    updatedAt: remoteFull.updatedAt,
-  };
-
-  if (areProjectsContentEqual(localFile, cloudFile)) {
-    return {
-      kind: 'identical',
-      localId,
-      remoteMeta,
-      nameChanged: localFile.name.trim() !== cloudFile.name.trim(),
-    };
-  }
-
-  return {
-    kind: 'conflict',
-    conflict: {
-      localId,
-      localFile,
-      serverMeta: remoteMeta,
-      cloudFile,
-      reason: fromIndex ? 'revision-conflict' : 'same-name',
-    },
-  };
-}
+const isPrints = (value: unknown): value is ProjectPrints => {
+  if (!value || typeof value !== 'object') return false;
+  const prints = value as Record<string, unknown>;
+  return ['name', 'music', 'song', 'mix'].every((part) => typeof prints[part] === 'string');
+};
 
 export function loadCloudIndex(storage: KeyValueStorage | null): CloudIndex {
   if (!storage) return {};
@@ -280,6 +214,7 @@ export function loadCloudIndex(storage: KeyValueStorage | null): CloudIndex {
           updatedAt: entry.updatedAt,
           ...(entry.dirty === true ? { dirty: true } : {}),
           ...(typeof entry.userId === 'string' ? { userId: entry.userId } : {}),
+          ...(isPrints(entry.base) ? { base: entry.base } : {}),
         };
       }
     }
@@ -289,12 +224,15 @@ export function loadCloudIndex(storage: KeyValueStorage | null): CloudIndex {
   }
 }
 
-export function saveCloudIndex(storage: KeyValueStorage | null, index: CloudIndex): void {
-  if (!storage) return;
+/** Returns false when the index is only in memory. */
+export function saveCloudIndex(storage: KeyValueStorage | null, index: CloudIndex): boolean {
+  if (!storage) return false;
   try {
     storage.setItem(CLOUD_INDEX_STORAGE_KEY, JSON.stringify(index));
+    return true;
   } catch {
     // Local project storage remains unaffected if quota is hit.
+    return false;
   }
 }
 
