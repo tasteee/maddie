@@ -74,18 +74,7 @@ maddie-chord-bar {
 @container (width < 44rem) {
   maddie-chord-bar { grid-column: 2 / -1; }
 }
-/* Narrow editors: the roll keeps its width. The chords column shrinks to the two folded strips,
-   and an open Suggestions rail or Chords panel slides over the roll as a drawer instead of squeezing it. */
-@container (width < 1100px) {
-  .grid { grid-template-columns: var(--_keyboard-width) minmax(0, 1fr) 80px; }
-  maddie-chords {
-    grid-column: 2 / -1;
-    justify-self: end;
-    z-index: 5;
-    max-width: 100%;
-    box-shadow: var(--shadow-overlay);
-  }
-}
+
 /* While playing on a silent track: a bold badge, top-center of the roll. */
 maddie-silent-badge {
   grid-area: roll;
@@ -184,4 +173,16 @@ maddie-velocity-lane {
 }
 maddie-chords {
   grid-area: chords;
+}
+/* Narrow editors (kept last so it overrides maddie-chords' grid-area above): the roll keeps its width. The chords column shrinks to the two folded strips,
+   and an open Suggestions rail or Chords panel slides over the roll as a drawer instead of squeezing it. */
+@container (width < 1100px) {
+  .grid { grid-template-columns: var(--_keyboard-width) minmax(0, 1fr) 80px; }
+  maddie-chords {
+    grid-column: 2 / -1;
+    justify-self: end;
+    z-index: 5;
+    max-width: 100%;
+    box-shadow: var(--shadow-overlay);
+  }
 }
