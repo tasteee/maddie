@@ -1,7 +1,7 @@
 import type { Key, Note, NoteId, Tick } from '../types';
 import { CHORD_TYPES, chordFitsKey, chordName, romanNumeral, type ChordFamily, type ChordType } from './chords';
-import { pitchClass } from './pitch';
-import { SCALES, spellPitchClass } from './scale';
+import { pitchClass, pitchClassName } from './pitch';
+import { SCALES } from './scale';
 
 export type DetectedChordT = {
   root: number;
@@ -151,11 +151,11 @@ const getDegree = (root: number, type: ChordType, key: Key | null): string => {
   return romanNumeral(semitones, type.intervals, stepOrUndefined);
 };
 
-const buildChordName = (root: number, bass: number, type: ChordType, key: Key | null): string => {
-  const baseName = chordName(root, type, key);
+const buildChordName = (root: number, bass: number, type: ChordType): string => {
+  const baseName = chordName(root, type);
   const isSlashChord = root !== bass;
   if (!isSlashChord) return baseName;
-  return `${baseName}/${spellPitchClass(bass, key)}`;
+  return `${baseName}/${pitchClassName(bass)}`;
 };
 
 /**
@@ -182,7 +182,7 @@ export const detectChord = (pitches: readonly number[], key: Key | null = null):
 
   candidates.sort(compareCandidates);
   const best = candidates[0];
-  const name = buildChordName(best.root, bass, best.type, key);
+  const name = buildChordName(best.root, bass, best.type);
   const degree = getDegree(best.root, best.type, key);
   return { root: best.root, bass, type: best.type, name, degree };
 };

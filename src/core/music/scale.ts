@@ -1,5 +1,5 @@
 import type { Key, ScaleId } from '../types';
-import { MAX_PITCH, MIN_PITCH, octaveOf, parsePitchClass, pitchClass, pitchClassName } from './pitch';
+import { MAX_PITCH, MIN_PITCH, parsePitchClass, pitchClass, pitchClassName } from './pitch';
 
 export interface ScaleDef {
   name: string;
@@ -138,71 +138,10 @@ export function parseKey(input: string | null | undefined): Key | null {
   return scale ? { root, scale } : null;
 }
 
-// ── Spelling ────────────────────────────────────────────────────────
+export const formatKey = (key: Key) => `${pitchClassName(key.root)} ${SCALES[key.scale].name}`;
 
-const LETTERS = 'CDEFGAB';
-const LETTER_PCS = [0, 2, 4, 5, 7, 9, 11];
-const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
-const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
-/** Correct in theory but read as typos in a piano roll; these fall back to the plain name. */
-const AWKWARD = new Set(['E♯', 'B♯', 'C♭', 'F♭']);
-const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
-const MINOR_STEPS = [0, 2, 3, 5, 7, 8, 10];
-/** Tonic names with the simpler key signature: D♭ major (not C♯), G♯ minor (not A♭). */
-const MAJOR_TONICS = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-const MINOR_TONICS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
-
-/** Seven-note scale spelled one letter per degree from the tonic. Null where that needs a double or awkward accidental. */
-function spellByLetter(tonic: string, root: number, steps: readonly number[]): Map<number, string | null> {
-  const out = new Map<number, string | null>();
-  const tonicLetter = LETTERS.indexOf(tonic[0]);
-  steps.forEach((step, degree) => {
-    const pc = pitchClass(root + step);
-    const letter = (tonicLetter + degree) % 7;
-    const offset = ((pc - LETTER_PCS[letter] + 18) % 12) - 6;
-    const name = offset === 0 ? LETTERS[letter] : offset === 1 ? `${LETTERS[letter]}♯` : offset === -1 ? `${LETTERS[letter]}♭` : null;
-    out.set(pc, name && !AWKWARD.has(name) ? name : null);
-  });
-  return out;
-}
-
-const spellingCache = new Map<string, string[]>();
-
-function keySpelling(key: Key): string[] {
-  const id = `${key.root}:${key.scale}`;
-  const cached = spellingCache.get(id);
-  if (cached) return cached;
-  const steps = SCALES[key.scale].intervals;
-  const isMinor = steps.includes(3) && !steps.includes(4);
-  const tonic = (isMinor ? MINOR_TONICS : MAJOR_TONICS)[pitchClass(key.root)];
-  // Sharp or flat key: read off the tonic's plain major or minor key signature.
-  const signature = [...spellByLetter(tonic, key.root, isMinor ? MINOR_STEPS : MAJOR_STEPS).values()].join('');
-  const sharps = signature.split('♯').length - 1;
-  const flats = signature.split('♭').length - 1;
-  const fallback = sharps > flats ? SHARP_NAMES : flats > sharps ? FLAT_NAMES : null;
-  const own = steps.length === 7 ? spellByLetter(tonic, key.root, steps) : new Map<number, string | null>();
-  const names = Array.from({ length: 12 }, (_, pc) => own.get(pc) ?? fallback?.[pc] ?? pitchClassName(pc));
-  names[pitchClass(key.root)] = tonic;
-  spellingCache.set(id, names);
-  return names;
-}
-
-/**
- * A pitch class spelled for the key: D♯ in E harmonic minor, sharps in sharp keys and
- * flats in flat keys. With no key, or a chromatic one, the plain name.
- */
-export function spellPitchClass(pc: number, key: Key | null | undefined): string {
-  if (!key || key.scale === 'chromatic') return pitchClassName(pc);
-  return keySpelling(key)[pitchClass(pc)];
-}
-
-/** `D♯4` in E minor, `E♭4` with no key. C4 = 60. */
-export const spellPitch = (pitch: number, key: Key | null | undefined) => `${spellPitchClass(pitch, key)}${octaveOf(pitch)}`;
-
-export const formatKey = (key: Key) => `${spellPitchClass(key.root, key)} ${SCALES[key.scale].name}`;
-
-/** How the editor shows a key: `E harmonic minor`, `D♭ major`. */
-export const formatKeyName = (key: Key) => `${spellPitchClass(key.root, key)} ${SCALES[key.scale].name.toLowerCase()}`;
+/** How the editor shows a key: `E harmonic minor`, `C♯ major`. */
+export const formatKeyName = (key: Key) => `${pitchClassName(key.root)} ${SCALES[key.scale].name.toLowerCase()}`;
 
 const maskCache = new Map<string, boolean[]>();
 

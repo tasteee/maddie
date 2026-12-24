@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import {
   accentChords, CHORD_ACCENTS, chordLevelAt, clearChordDynamics, formatBBT, GRID_OPTIONS, gridTicks, humanizeChords, levelChords,
-  pitchRangeChords, spellPitch, rampChords, toMidiVelocity, type ChordAccentT, type ChordRegion, type Editor,
+  pitchName, pitchRangeChords, rampChords, toMidiVelocity, type ChordAccentT, type ChordRegion, type Editor,
 } from '../core';
 import type { Engine } from '../engine/engine';
 import { modKeyLabel } from '../engine/keymap';
@@ -371,7 +371,7 @@ export class MaddieInspector extends SelectionControls {
     return html`
       <div class="summary" role="status" aria-live="polite">
         <span class="count">${notes.length} ${notes.length === 1 ? 'note' : 'notes'}</span>
-        <z-badge class="range" size="sm">${lo === hi ? spellPitch(lo, ed.key) : `${spellPitch(lo, ed.key)}–${spellPitch(hi, ed.key)}`}</z-badge>
+        <z-badge class="range" size="sm">${lo === hi ? pitchName(lo) : `${pitchName(lo)}–${pitchName(hi)}`}</z-badge>
       </div>
 
 

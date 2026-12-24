@@ -1,6 +1,6 @@
 import { unsafeCSS } from 'lit';
 import { customElement } from 'lit/decorators.js';
-import { isBlackKey, pitchClass, scaleMask, spellPitch, ZOOM_LIMITS, type Editor } from '../core';
+import { isBlackKey, pitchClass, displayPitch, scaleMask, ZOOM_LIMITS, type Editor } from '../core';
 import type { Engine } from '../engine/engine';
 import { clampScrollRow, handleWheel } from '../engine/interact';
 import { CanvasElement } from './canvas-element';
@@ -118,7 +118,7 @@ export class MaddieKeyboard extends CanvasElement {
       const shouldLabel = rowHeight >= 10 ? isFolded || isC : rowHeight >= 2 && isC && !isFolded;
       if (shouldLabel) {
         ctx.fillStyle = isSounding ? p['note-text'] : p['text-faint'];
-        ctx.fillText(spellPitch(pitch, ed.key), w - 6, y + rowHeight / 2);
+        ctx.fillText(displayPitch(pitch), w - 6, y + rowHeight / 2);
       }
     }
     ctx.textAlign = 'start';

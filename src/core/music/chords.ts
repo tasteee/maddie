@@ -1,6 +1,6 @@
 import type { Key } from '../types';
-import { clampPitch, pitchClass } from './pitch';
-import { SCALES, spellPitchClass } from './scale';
+import { clampPitch, pitchClass, pitchClassName } from './pitch';
+import { SCALES } from './scale';
 
 export type ChordFamily = 'triad' | 'power' | 'sus' | 'sixth' | 'seventh' | 'ninth' | 'eleventh' | 'thirteenth' | 'add' | 'omit';
 
@@ -212,8 +212,7 @@ export function romanNumeral(semitones: number, intervals: readonly number[], st
   return acc + (minor ? n.toLowerCase() : n) + (dim ? '°' : aug ? '+' : '');
 }
 
-/** `Cm7`. With a key, the root is spelled for it (`D♯°` in E minor). */
-export const chordName = (root: number, type: ChordType, key: Key | null = null) => `${spellPitchClass(root, key)}${type.symbol}`;
+export const chordName = (root: number, type: ChordType) => `${pitchClassName(root)}${type.symbol}`;
 
 /** Pitch classes in a key. No key = all twelve. */
 function keyClasses(key: Key | null): Set<number> {
@@ -242,7 +241,7 @@ export function chordsInKey(key: Key | null, types: readonly ChordType[] = CHORD
       .map((type) => ({
         root,
         type,
-        name: chordName(root, type, key),
+        name: chordName(root, type),
         degree: key ? romanNumeral(root - key.root, type.intervals, step) : '',
       }));
     // The root's own label follows its plainest chord (triad, else first that fits).

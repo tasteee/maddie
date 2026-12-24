@@ -4,7 +4,7 @@ import { live } from 'lit/directives/live.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import {
   analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, DISABLED_VOICINGS, offeredVoicings,
-  formatBBT, loadScaled, patternCatalog, formatKeyName, scaledKey, snapTick, spellPitchClass,
+  formatBBT, loadScaled, patternCatalog, formatKeyName, pitchClassName, scaledKey, snapTick,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
 import type { ChordDrag, Engine } from '../engine/engine';
@@ -48,7 +48,7 @@ const SHOW_CHORD_SEARCH = false;
 
 const toSymbol = (symbol: string) => symbol.replace(/♯/g, '#').replace(/♭/g, 'b').replace(/°/g, 'dim').replace(/ø7/g, 'm7b5');
 
-const noteNames = (chord: Chord, key: Key | null) => chord.type.intervals.map((interval) => spellPitchClass(chord.root + interval, key)).join(' ');
+const noteNames = (chord: Chord) => chord.type.intervals.map((interval) => pitchClassName(chord.root + interval)).join(' ');
 
 /**
  * The chords panel: a Suggestions rail docked on the grid side, then the library and the
@@ -402,7 +402,7 @@ export class MaddieChords extends MaddieElement {
     const isSeventh = /7/.test(suffix) && highest < 13;
     const fallbackFamily = isSeventh ? 'seventh' : byRange;
     const family = isOmit ? 'omit' : isSus ? 'sus' : isAdd ? 'add' : existing?.family ?? fallbackFamily;
-    const name = spellPitchClass(chord.rootPitch, this.ed?.key ?? null) + chord.symbol.replace(/^[A-G][#b]?/, '').replace(/^min/, 'm');
+    const name = pitchClassName(chord.rootPitch) + chord.symbol.replace(/^[A-G][#b]?/, '').replace(/^min/, 'm');
     const typeName = existing?.name ?? chord.chordType;
     return { root: chord.rootPitch, name, degree: '', type: { id: chord.chordType, symbol: suffix, name: typeName, intervals, family } };
   }
@@ -787,7 +787,7 @@ export class MaddieChords extends MaddieElement {
     const classes = ['tile', isPlaying ? 'isPlaying' : '', isBorrowed ? 'isBorrowed' : ''].join(' ');
     const label = isBorrowed ? `${chord.name}, ${chord.type.name}, borrowed from outside the key` : `${chord.name}, ${chord.type.name}`;
     return html`<button type="button" class=${classes} ?disabled=${!this.scaled} aria-pressed=${isPicked}
-      aria-label=${label} title=${noteNames(chord, this.ed?.key ?? null)}
+      aria-label=${label} title=${noteNames(chord)}
       @pointerdown=${(event: PointerEvent) => this.startDrag(event, id, chord)}
       @keydown=${(event: KeyboardEvent) => this.onTileKey(event, id, chord)}>
       ${isBorrowed ? html`<span class="borrowed-mark" aria-hidden="true">${borrowedIcon}</span>` : nothing}
@@ -864,7 +864,7 @@ export class MaddieChords extends MaddieElement {
       </div>
       <div class="list" part="list">
         ${!this.scaled ? html`<p class="hint" role="status">${this.loadError || 'Loading chord tools…'}</p>` : nothing}
-        ${groups.map((group) => html`<div class="group-head"><span class="group-name">${spellPitchClass(group.root, ed.key)}</span>
+        ${groups.map((group) => html`<div class="group-head"><span class="group-name">${pitchClassName(group.root)}</span>
             <span class="group-count">${group.chords.length} ${group.chords.length === 1 ? 'chord' : 'chords'}</span></div>
           <div class="tiles">${group.chords.map((chord) => this.renderTile('lib-' + group.root + '-' + chord.name, chord))}</div>`)}
         ${this.scaled && !groups.length ? html`<p class="hint">No chords match.</p>` : nothing}
@@ -932,7 +932,7 @@ export class MaddieChords extends MaddieElement {
         @pointerdown=${(event: PointerEvent) => this.startDrag(event, 'craft', crafting.chord)}
         @keydown=${(event: KeyboardEvent) => this.onTileKey(event, crafting.id, crafting.chord)}>
         <span class="hero-title"><span class="hero-name">${crafting.chord.name}</span><span class="hero-kind">${crafting.chord.type.name}</span></span>
-        <span class="hero-side"><span class="hero-notes">${noteNames(crafting.chord, this.ed?.key ?? null)}</span>
+        <span class="hero-side"><span class="hero-notes">${noteNames(crafting.chord)}</span>
           <span class="hero-hint">${isPlaying ? waveMark : nothing}Hold to hear · drag to place</span></span>
       </button>` : html`<div class="hero-empty">Click any chord to start shaping it here.</div>`;
 
