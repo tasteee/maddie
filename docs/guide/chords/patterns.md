@@ -4,7 +4,7 @@ Give a chord a rhythm: basslines, grooves, rhythms, arps, strums or melodies.
 
 ## Add a pattern to a new chord
 
-- **Where:** Chords panel → chord card → **Pattern**
+- **Where:** Chords panel → crafting card → **Pattern**
 
 ## Change the pattern on a chord in your song
 
@@ -24,7 +24,7 @@ Give a chord a rhythm: basslines, grooves, rhythms, arps, strums or melodies.
 
 ## Remove a pattern
 
-- **Where:** Pattern picker → **Remove Pattern**, or the × beside it in the chord card
+- **Where:** Pattern picker → **Remove Pattern**, or the × beside it in the crafting card
 
 ## See also
 

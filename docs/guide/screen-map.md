@@ -13,7 +13,7 @@ The guide uses these names everywhere, and each one links to what you can do the
 ├───────┼──────────────────────────────────────────┤ Suggestions │ Chords  │
 │ Piano │ Note grid                                │             │ panel   │
 │ keys  │                                          │             │         │
-│       │                                          │             │ Chord   │
+│       │                                          │             │ Crafting│
 ├───────┴──────────────────────────────────────────┤             │ card    │
 │ Velocity lane                                    │             │         │
 ├──────────────────────────────────────────────────┴─────────────┴─────────┤
@@ -63,6 +63,6 @@ The guide uses these names everywhere, and each one links to what you can do the
 | Name | What it’s for |
 | --- | --- |
 | **Chords panel** | [Find chords](chords/find-chords.md) and [place them](chords/place-and-move-chords.md) |
-| **Chord card** | The bottom of the Chords panel. [Shape a chord](chords/shape-a-new-chord.md) before you place it |
+| **Crafting card** | The bottom of the Chords panel. [Shape a chord](chords/shape-a-new-chord.md) before you place it |
 | **Suggestions** | [What could come next](chords/chord-suggestions.md) |
-| **Pattern picker** | Opens from **Pattern** in the chord card or the chord bar. [Patterns](chords/patterns.md) |
+| **Pattern picker** | Opens from **Pattern** in the crafting card or the chord bar. [Patterns](chords/patterns.md) |

@@ -9,8 +9,7 @@ Use the letter keys as a piano. Letter shortcuts are off while this is on.
 
 ## Change the octave you play in
 
-- **Where:** Input menu → **Base octave**
-- **Shortcut:** − and =
+- **Where:** Input menu → **Base octave**, while the computer keyboard is on
 
 ## Play only notes in the key
 

@@ -29,7 +29,6 @@ Look up a word and go straight to the answer.
 
 - **Capture**: [Save what you just played](recording/capture.md#save-what-you-just-played)
 - **Change a pattern**: [Change the pattern on a chord in your song](chords/patterns.md#change-the-pattern-on-a-chord-in-your-song)
-- **Chord card**: [Change a new chord’s octave, inversion or voicing](chords/shape-a-new-chord.md#change-a-new-chords-octave-inversion-or-voicing)
 - **Chord on a MIDI track**: [Place a chord as plain notes](chords/place-and-move-chords.md#place-a-chord-as-plain-notes)
 - **Chord track**: [Add a chord track](chords/chord-tracks.md#add-a-chord-track)
 - **Chord types**: [Filter by chord type](chords/find-chords.md#filter-by-chord-type)
@@ -47,6 +46,7 @@ Look up a word and go straight to the answer.
 - **Copy a track**: [Duplicate a track](tracks/add-and-arrange-tracks.md#duplicate-a-track)
 - **Copy and paste**: [Cut, copy and paste notes](notes/move-and-copy-notes.md#cut-copy-and-paste-notes)
 - **Copy chord settings**: [Copy settings from one chord to another](chords/reshape-chords.md#copy-settings-from-one-chord-to-another)
+- **Crafting card**: [Change a new chord’s octave, inversion or voicing](chords/shape-a-new-chord.md#change-a-new-chords-octave-inversion-or-voicing)
 - **Crescendo**: [Fade velocity up or down](notes/velocity.md#fade-velocity-up-or-down)
 - **Cut**: [Cut, copy and paste notes](notes/move-and-copy-notes.md#cut-copy-and-paste-notes)
 

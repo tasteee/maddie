@@ -1,10 +1,10 @@
 # Shape a chord before placing it
 
-Set up a chord in the chord card at the bottom of the Chords panel.
+Set up a chord in the crafting card at the bottom of the Chords panel.
 
 ## Change a new chord’s octave, inversion or voicing
 
-- **Where:** Chords panel → chord card
+- **Where:** Chords panel → crafting card
 
 ## Start from a chord in your song
 

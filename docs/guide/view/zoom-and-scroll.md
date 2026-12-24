@@ -5,7 +5,7 @@ Get around the note grid.
 ## Zoom in or out in time
 
 - **Where:** The − and + at the end of the bottom scrollbar, or drag the ruler up or down
-- **Shortcut:** Ctrl+scroll
+- **Shortcut:** = / −, or Ctrl+scroll
 
 ## Make the rows taller or shorter
 

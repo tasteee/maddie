@@ -26,7 +26,6 @@ Letter shortcuts are off while the [computer keyboard](recording/play-with-your-
 | R | [Start or stop recording](recording/record.md#start-or-stop-recording) |
 | Shift+R | [Capture what you just played](recording/capture.md) |
 | Backtick, left of 1 | [Computer keyboard on or off](recording/play-with-your-computer-keyboard.md#turn-the-computer-keyboard-on-or-off) |
-| − / = | [Computer keyboard octave down or up](recording/play-with-your-computer-keyboard.md#change-the-octave-you-play-in) |
 
 ## Tracks
 
@@ -63,6 +62,7 @@ Letter shortcuts are off while the [computer keyboard](recording/play-with-your-
 | S+T+G | [Snap on or off](key-and-grid/grid-and-snap.md#turn-snap-on-or-off) |
 | G | [Open the Grid menu](key-and-grid/grid-and-snap.md) |
 | F | [Open the Fold menu](view/fold-rows.md) |
+| = / − | [Zoom in or out](view/zoom-and-scroll.md#zoom-in-or-out-in-time) |
 | Alt+= / − | [Taller or shorter rows](view/zoom-and-scroll.md#make-the-rows-taller-or-shorter) |
 | / | Open the list of [panels](view/panels.md) |
 | T | Open the list of things to turn on or off: loop, follow, metronome |

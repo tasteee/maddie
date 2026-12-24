@@ -80,7 +80,7 @@ Find chords, shape them, and build progressions.
 - [Find chords](chords/find-chords.md): browse chords, or see the ones already in your song.
 - [Chord suggestions](chords/chord-suggestions.md): ideas for which chord could come next.
 - [Place and move chords](chords/place-and-move-chords.md): get chords into your song and put them in order.
-- [Shape a chord before placing it](chords/shape-a-new-chord.md): set up a chord in the chord card at the bottom of the Chords panel.
+- [Shape a chord before placing it](chords/shape-a-new-chord.md): set up a chord in the crafting card at the bottom of the Chords panel.
 - [Change chords already in your song](chords/reshape-chords.md): reshape chords on a chord track without placing them again.
 - [Patterns](chords/patterns.md): give a chord a rhythm: basslines, grooves, rhythms, arps, strums or melodies.
 - [Chord velocity](chords/chord-velocity.md): set how hard chords are played.
