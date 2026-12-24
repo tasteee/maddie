@@ -1,6 +1,6 @@
 import { downloadMidi, fromMidiFile, MidiParseError, toMidiFile, type Editor, type MaddieDoc, type MidiExportOptions, type MidiImport } from '../core';
 import { showEditorToast } from './zest';
-import { saveEditorFile } from './save-file';
+import { describeSaveResult, saveEditorFile } from './save-file';
 import { Engine } from '../engine/engine';
 
 const isMidi = (f: File) => /\.(mid|midi|smf)$/i.test(f.name) || f.type === 'audio/midi' || f.type === 'audio/x-midi';
@@ -16,12 +16,17 @@ export const requestMidiExport = (doc: MaddieDoc, filename: string, source: HTML
   if (!go) return;
   if (usePicker) {
     const blob = new Blob([Uint8Array.from(bytes)], { type: 'audio/midi' });
-    void saveEditorFile(blob, filename, 'MIDI file', '.mid').catch(() => {
-      showEditorToast("Couldn't export MIDI.");
-    });
+    void saveEditorFile(blob, filename, 'MIDI file', '.mid').then(
+      (result) => {
+        const message = describeSaveResult(result);
+        if (message) showEditorToast(message);
+      },
+      () => showEditorToast("Couldn't export MIDI."),
+    );
     return;
   }
-  downloadMidi(doc, filename, options);
+  const name = downloadMidi(doc, filename, options);
+  showEditorToast(describeSaveResult({ status: 'downloaded', filename: name })!);
 };
 
 /**

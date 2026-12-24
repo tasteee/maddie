@@ -100,13 +100,20 @@ export function exportFilename(doc: Pick<MaddieDoc, 'key' | 'tempo'>, date = new
   return `${[...key, bpm, stamp].join('-')}.mid`;
 }
 
-/** Browser helper: download the doc as a .mid file. */
-export function downloadMidi(doc: MaddieDoc, filename = exportFilename(doc), options?: MidiExportOptions) {
+/** Browser helper: download the doc as a .mid file. Returns the file name used. */
+export function downloadMidi(doc: MaddieDoc, filename = exportFilename(doc), options?: MidiExportOptions): string {
   const blob = new Blob([toMidiFile(doc, options) as BlobPart], { type: 'audio/midi' });
+  const name = filename.endsWith('.mid') ? filename : `${filename}.mid`;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename.endsWith('.mid') ? filename : `${filename}.mid`;
+  a.download = name;
+  a.style.display = 'none';
+  // Some browsers ignore clicks on links that are not in the document.
+  document.body.append(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  a.remove();
+  // Revoking too soon can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  return name;
 }

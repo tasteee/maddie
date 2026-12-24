@@ -285,7 +285,11 @@ export const actions: Record<string, Action> = {
     const end = Math.max(...ends);
     e.transport.setLoop({ start, end, enabled: true });
   },
-  exportMidi: (e) => e.hasAnyNotes && downloadMidi(e.doc),
+  exportMidi: (e) => {
+    if (!e.hasAnyNotes) return Engine.for(e).toast('Nothing to export yet · add some notes first');
+    const name = downloadMidi(e.doc);
+    Engine.for(e).toast(`Downloaded ${name}`);
+  },
 };
 
 export type Keymap = Record<string, string | Action>;
