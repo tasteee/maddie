@@ -1059,4 +1059,29 @@ describe('ruler drag zoom', () => {
     expect(rulerZoomFactor(-40)).toBeLessThan(1);
     expect(rulerZoomFactor(0)).toBe(1);
   });
+
+  it('wheel and pinch over the ruler zoom around the pointer', async () => {
+    const { handleRulerWheel } = await import('../src/engine/interact');
+    const ed = createEditor();
+    ed.setView({ scrollTick: 960 });
+    const wheel = (deltaY: number, mods: Partial<WheelEvent> = {}) => {
+      const preventDefault = vi.fn();
+      handleRulerWheel(ed, { deltaX: 0, deltaY, deltaMode: 0, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault, ...mods } as unknown as WheelEvent, 200);
+      return preventDefault;
+    };
+    const tickAtPointer = () => ed.view.scrollTick + 200 / ed.view.pxPerTick;
+    const start = ed.view.pxPerTick;
+    const anchor = tickAtPointer();
+
+    expect(wheel(40)).toHaveBeenCalled(); // scroll down: zoom in, like dragging down
+    expect(ed.view.pxPerTick).toBeGreaterThan(start);
+    expect(tickAtPointer()).toBeCloseTo(anchor, 6);
+    const zoomedIn = ed.view.pxPerTick;
+    wheel(-40); // scroll up: zoom out
+    expect(ed.view.pxPerTick).toBeLessThan(zoomedIn);
+    const before = ed.view.pxPerTick;
+    expect(wheel(-20, { ctrlKey: true })).toHaveBeenCalled(); // pinch out: zoom in
+    expect(ed.view.pxPerTick).toBeGreaterThan(before);
+    expect(tickAtPointer()).toBeCloseTo(anchor, 6);
+  });
 });
