@@ -523,8 +523,14 @@ export class MaddieScaleLock extends ControlElement {
 export class MaddieFoldSelect extends ShortcutMenuControl {
   @property({ type: Boolean }) compact = false;
 
+  protected attach(editor: Editor, engine: Engine) {
+    super.attach(editor, engine);
+    // Track Notes depends on which track is active.
+    this.track(editor.on('tracks', () => this.requestUpdate()));
+  }
+
   private pick(ed: Editor, fold: FoldMode) {
-    if (fold === 'scale' && !ed.key) return;
+    if (!ed.canFold(fold)) return;
     ed.setView({ fold }, { animate: true });
     this.closeMenu();
   }
@@ -560,8 +566,8 @@ export class MaddieFoldSelect extends ShortcutMenuControl {
     const label = isFolded ? mode?.label : undefined;
     const descriptions: Record<FoldMode, string> = {
       none: 'Show every pitch',
-      track: 'Only pitches used on this track',
-      used: 'Pitches used across all tracks',
+      track: ed.canFold('track') ? 'Only pitches used on this track' : 'This track has no notes yet',
+      used: ed.canFold('used') ? 'Pitches used across all tracks' : 'No notes in the project yet',
       scale: ed.key ? `Only rows in ${formatEditorKey(ed.key)}` : 'Pick a key first',
     };
     const name = this.compact && label ? `Fold rows · ${label}` : 'Fold rows';
@@ -570,10 +576,11 @@ export class MaddieFoldSelect extends ShortcutMenuControl {
 
     return html`<z-popover ${ref(allowClicksThroughClosingPopover)} placement=${this.compact ? 'bottom-start' : 'bottom-end'} offset="6" label="Fold rows"
       @keydown=${this.onMenuKey} @keyup=${this.onMenuKey} @toggle=${this.onMenuToggle}>
-      <z-tooltip slot="trigger" content=${tip(name, 'F')} placement="bottom">${button}</z-tooltip>
+      <z-tooltip slot="trigger" content=${tip(name, 'F')} placement="bottom"><span class="fold-trigger">${button}${this.compact && isFolded
+        ? html`<span class="fold-badge" aria-hidden="true"></span>` : nothing}</span></z-tooltip>
       <div class="panel fold-options" role="group" aria-label="Fold rows">
         ${FOLD_CHOICES.map(({ value, label }) => {
-          const isDisabled = value === 'scale' && !hasKey;
+          const isDisabled = !ed.canFold(value);
           return html`<button type="button" class="fold-option" aria-pressed=${value === selected} ?data-initial-focus=${value === selected}
             aria-keyshortcuts=${isDisabled ? nothing : label[0].toUpperCase()}
             ?disabled=${isDisabled} @click=${() => this.pick(ed, value)}>

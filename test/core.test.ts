@@ -110,11 +110,43 @@ describe('editor', () => {
     ed.setActiveTrack('bass');
     expect(pitches()).toEqual([48]);
     ed.setActiveTrack('empty');
+    // Nothing to fold to on an empty track, so the fold turns off.
+    expect(ed.view.fold).toBe('none');
     expect(ed.rowMap.length).toBe(128);
     ed.setView({ fold: 'used' });
     expect(pitches()).toEqual([67, 60, 48]);
     ed.setActiveTrack('lead');
     expect(pitches()).toEqual([67, 60, 48]);
+  });
+
+  it('refuses to fold to notes that are not there, so the first note never collapses the view', () => {
+    const ed = createEditor({ doc: { tracks: [{ id: 'lead', notes: [] }, { id: 'bass', notes: [] }] } });
+    expect(ed.canFold('track')).toBe(false);
+    expect(ed.canFold('used')).toBe(false);
+    ed.setView({ fold: 'track' });
+    expect(ed.view.fold).toBe('none');
+    ed.setView({ fold: 'used' });
+    expect(ed.view.fold).toBe('none');
+    ed.commands.add([note(60, 0)]);
+    expect(ed.view.fold).toBe('none');
+    expect(ed.rowMap.length).toBe(128);
+    expect(ed.canFold('track')).toBe(true);
+    ed.setActiveTrack('bass');
+    expect(ed.canFold('track')).toBe(false);
+    expect(ed.canFold('used')).toBe(true);
+  });
+
+  it('turns a fold to notes off when the last note goes', () => {
+    const ed = createEditor({ doc: { tracks: [{ id: 'lead', notes: [{ id: 'a', ...note(60, 0) }] }] } });
+    ed.setView({ fold: 'track' });
+    expect(ed.view.fold).toBe('track');
+    ed.commands.delete(['a']);
+    expect(ed.view.fold).toBe('none');
+    ed.undo();
+    expect(ed.notes()).toHaveLength(1);
+    ed.setView({ fold: 'used' });
+    ed.redo();
+    expect(ed.view.fold).toBe('none');
   });
 
   it('adds, moves and undoes', () => {
@@ -296,6 +328,7 @@ describe('pitch nudge through folds', () => {
     ed.setView({ fold });
     return ed;
   };
+
   it('scale fold: steps to the next scale note', () => {
     const ed = setup('scale');
     const [n] = ed.commands.add([{ pitch: 64, start: 0, duration: 120, velocity: 0.8 }]); // E4
@@ -319,6 +352,7 @@ describe('pitch nudge through folds', () => {
       { pitch: 67, start: 0, duration: 120, velocity: 0.8 },
       { pitch: 72, start: 480, duration: 120, velocity: 0.8 },
     ]);
+    ed.setView({ fold: 'used' }); // folding to notes needs notes first
     ed.commands.nudgePitch([a.id], 1);
     expect(ed.getNote(a.id)!.pitch).toBe(67);
     // Top row selected with another: nothing has room above, so nothing moves.
@@ -819,6 +853,10 @@ describe('held keyboard shortcuts', () => {
       return ed.view.fold;
     };
 
+    // With no notes there is nothing to fold to.
+    expect(cycle()).toBe('none');
+    expect(toasts.splice(0)).toEqual(['Fold · Add notes first']);
+    ed.commands.add([{ pitch: 60, start: 0, duration: 240, velocity: 0.8 }]);
     expect([cycle(), cycle(), cycle()]).toEqual(['track', 'used', 'none']);
     ed.transact('Key', (tx) => tx.setMeta('key', { root: 0, scale: 'major' }));
     expect([cycle(), cycle(), cycle(), cycle()]).toEqual(['track', 'used', 'scale', 'none']);
@@ -1011,5 +1049,39 @@ describe('precise nudges', () => {
     ed.commands.add([{ pitch: 60, start: PPQ, duration: PPQ, velocity: 0.8 }]);
     actions.nudgeFinestRight(ed);
     expect(ed.selectedNotes[0].start).toBe(PPQ + PPQ / 16);
+  });
+});
+
+describe('ruler drag zoom', () => {
+  it('zooms in when dragged down and out when dragged up, like Ableton', async () => {
+    const { rulerZoomFactor } = await import('../src/engine/interact');
+    expect(rulerZoomFactor(40)).toBeGreaterThan(1);
+    expect(rulerZoomFactor(-40)).toBeLessThan(1);
+    expect(rulerZoomFactor(0)).toBe(1);
+  });
+
+  it('wheel and pinch over the ruler zoom around the pointer', async () => {
+    const { handleRulerWheel } = await import('../src/engine/interact');
+    const ed = createEditor();
+    ed.setView({ scrollTick: 960 });
+    const wheel = (deltaY: number, mods: Partial<WheelEvent> = {}) => {
+      const preventDefault = vi.fn();
+      handleRulerWheel(ed, { deltaX: 0, deltaY, deltaMode: 0, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault, ...mods } as unknown as WheelEvent, 200);
+      return preventDefault;
+    };
+    const tickAtPointer = () => ed.view.scrollTick + 200 / ed.view.pxPerTick;
+    const start = ed.view.pxPerTick;
+    const anchor = tickAtPointer();
+
+    expect(wheel(40)).toHaveBeenCalled(); // scroll down: zoom in, like dragging down
+    expect(ed.view.pxPerTick).toBeGreaterThan(start);
+    expect(tickAtPointer()).toBeCloseTo(anchor, 6);
+    const zoomedIn = ed.view.pxPerTick;
+    wheel(-40); // scroll up: zoom out
+    expect(ed.view.pxPerTick).toBeLessThan(zoomedIn);
+    const before = ed.view.pxPerTick;
+    expect(wheel(-20, { ctrlKey: true })).toHaveBeenCalled(); // pinch out: zoom in
+    expect(ed.view.pxPerTick).toBeGreaterThan(before);
+    expect(tickAtPointer()).toBeCloseTo(anchor, 6);
   });
 });
