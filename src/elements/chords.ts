@@ -786,7 +786,7 @@ export class MaddieChords extends MaddieElement {
     const isPlaying = this.playingId === id;
     const classes = ['tile', isPlaying ? 'isPlaying' : '', isBorrowed ? 'isBorrowed' : ''].join(' ');
     const label = isBorrowed ? `${chord.name}, ${chord.type.name}, borrowed from outside the key` : `${chord.name}, ${chord.type.name}`;
-    return html`<button type="button" class=${classes} ?disabled=${!this.scaled} aria-pressed=${isPicked}
+    return html`<button type="button" class=${classes} ?disabled=${!this.scaled} aria-pressed=${isPicked} data-enter-target
       aria-label=${label} title=${noteNames(chord)}
       @pointerdown=${(event: PointerEvent) => this.startDrag(event, id, chord)}
       @keydown=${(event: KeyboardEvent) => this.onTileKey(event, id, chord)}>
@@ -927,7 +927,7 @@ export class MaddieChords extends MaddieElement {
     const setOctave = (octave: number) => this.changeShape({ chordOctave: octave });
     const setInversion = (value: number) => this.changeShape({ chordInversion: value });
 
-    const hero = crafting ? html`<button type="button" class=${isPlaying ? 'hero isPlaying' : 'hero'}
+    const hero = crafting ? html`<button type="button" class=${isPlaying ? 'hero isPlaying' : 'hero'} data-enter-target
         aria-label=${`${crafting.chord.name}, ${crafting.chord.type.name}. Hold to hear, drag to place, Enter to place at the playhead.`}
         @pointerdown=${(event: PointerEvent) => this.startDrag(event, 'craft', crafting.chord)}
         @keydown=${(event: KeyboardEvent) => this.onTileKey(event, crafting.id, crafting.chord)}>

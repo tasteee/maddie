@@ -143,6 +143,7 @@ export class MaddieProjectMenu extends LitElement {
     event.preventDefault();
     this.commit();
     (event.composedPath()[0] as HTMLElement).blur();
+    this.close();
   };
 
   private toggle = (event: CustomEvent<{ open: boolean }>) => {
