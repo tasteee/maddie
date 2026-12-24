@@ -29,6 +29,7 @@ import '@tasteee/zest/z-toolbar-group';
 import '@tasteee/zest/z-alert-dialog';
 import '@tasteee/zest/z-dialog';
 import '@tasteee/zest/z-checkbox';
+import '@tasteee/zest/z-field';
 import '@tasteee/zest/z-sortable';
 
 import { toaster } from '@tasteee/zest/z-toaster';
@@ -81,7 +82,7 @@ export const sizeEditorMenu = (element?: Element) => connectShadow(element, (roo
 type TooltipT = HTMLElement & { isDisabled?: boolean };
 
 /**
- * Zest 1.1.1 tooltips stay up after their control is clicked. Hide the tooltip on press and
+ * Zest tooltips (through 2.0.0-rc.2) stay up after their control is clicked. Hide the tooltip on press and
  * keep it hidden until the pointer leaves, so the next hover shows it again.
  */
 export const hideTooltipsOnPress = (host: HTMLElement) => {
@@ -95,29 +96,8 @@ export const hideTooltipsOnPress = (host: HTMLElement) => {
   }, true);
 };
 
-// Zest 1.1.1 renders a dismiss button without a part or option.
-export const styleEditorToast = (element?: Element) => connectShadow(element, (root, host) => {
-  const update = () => {
-    const close = root.querySelector<HTMLElement>('.close');
-    if (close) close.style.display = 'none';
-    const toast = root.querySelector<HTMLElement>('.toast');
-    if (toast) {
-      toast.style.inlineSize = 'max-content';
-      // Zest's tint gradient has no accent on neutral toasts.
-      toast.style.backgroundColor = 'var(--surface-overlay)';
-    }
-    const title = root.querySelector<HTMLElement>('.title');
-    if (!title) return;
-    const isCapture = host.hasAttribute('data-capture');
-    title.style.paddingInlineStart = isCapture ? 'var(--space-4)' : '';
-    title.style.background = isCapture
-      ? 'radial-gradient(circle, var(--status-danger) 3px, transparent 3px) left center / 6px 6px no-repeat'
-      : '';
-  };
-  const observer = new MutationObserver(update);
-  observer.observe(root, { childList: true, subtree: true });
-  observer.observe(host, { attributes: true, attributeFilter: ['data-capture'] });
-  update();
+/** Editor toasts sit on the overlay surface with no dismiss button; see `z-toaster::part(...)` in editor.css. */
+export const styleEditorToast = (element?: Element) => connectShadow(element, (_root, host) => {
   // Toasts use the opposite theme to the page.
   const invert = () => {
     const isPageDark = document.documentElement.dataset.theme === 'dark';
