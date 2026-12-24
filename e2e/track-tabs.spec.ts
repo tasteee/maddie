@@ -4,9 +4,18 @@ import { test, expect } from './fixtures/maddie';
 test.describe('track tab overflow', () => {
   test.beforeEach(async ({ maddie, mockApi }) => {
     void mockApi;
-    await maddie.page.setViewportSize({ width: 1000, height: 720 });
+    const { page } = maddie;
+    await page.setViewportSize({ width: 1000, height: 720 });
     await maddie.goto('/');
-    for (let index = 0; index < 12; index += 1) await maddie.addMidiTrack();
+    const tabs = page.locator('maddie-tracks [role="tab"]');
+    const menuItem = page.getByRole('menuitem', { name: 'MIDI track' });
+    const startCount = await tabs.count();
+    for (let index = 1; index <= 12; index += 1) {
+      await maddie.addMidiTrack();
+      // Let the add-track menu finish closing before it opens again.
+      await expect(tabs).toHaveCount(startCount + index);
+      await expect(menuItem).toBeHidden();
+    }
   });
 
   test('wheel and carets scroll the tabs', async ({ page }) => {
