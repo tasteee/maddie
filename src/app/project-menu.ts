@@ -384,7 +384,7 @@ export class MaddieProjectMenu extends LitElement {
       event.stopPropagation();
       this.requestDelete(entry.id, entry.file.name);
     };
-    const time = isCurrent ? html`<span class="current">Open</span>` : formatRelativeTime(entry.file.updatedAt);
+    const time = isCurrent ? html`<span class="current">Editing</span>` : formatRelativeTime(entry.file.updatedAt);
     const name = entry.file.name;
     const cloudStatus = this.cloud && this.cloud.authState === 'signed-in'
       ? this.cloud.getProjectSyncStatus(entry.id)
