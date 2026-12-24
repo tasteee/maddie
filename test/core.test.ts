@@ -441,7 +441,7 @@ describe('transport', () => {
     const ed = createEditor({ audioContext: audioContext as unknown as AudioContext });
     ed.transport.setMetronome({ enabled: false });
     try {
-      ed.commands.add([{ pitch: 60, start: 0, duration: PPQ * 16, velocity: 0.8 }]);
+      const [note] = ed.commands.add([{ pitch: 60, start: 0, duration: PPQ * 16, velocity: 0.8 }]);
       ed.select([note.id]);
       ed.commands.copy();
       ed.setInsertMarker(PPQ);
@@ -697,7 +697,7 @@ describe('held keyboard shortcuts', () => {
   it('leaves Follow and Loop unchanged for bare F and L and keeps the loop-selection command', async () => {
     const { actions, handleKey, modKeyLabel } = await import('../src/engine/keymap');
     const ed = createEditor();
-    ed.commands.add([{ pitch: 60, start: 240, duration: 480, velocity: 0.8 }]);
+    const [note] = ed.commands.add([{ pitch: 60, start: 240, duration: 480, velocity: 0.8 }]);
     ed.select([note.id]);
 
     expect(handleKey(ed, keyEvent('f'))).toBe(false);
