@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { ref } from 'lit/directives/ref.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import { live } from 'lit/directives/live.js';
-import { CHORD_INVERSION_LABELS, CHORD_VOICINGS, chordCraftSettings, formatBBT, loadScaled, offeredVoicings, type ChordRegion, type Editor } from '../core';
+import { CHORD_INVERSION_LABELS, CHORD_VOICINGS, chordCraftSettings, formatBBT, loadScaled, offeredVoicings, patternCatalog, type ChordRegion, type Editor } from '../core';
 import type { Engine } from '../engine/engine';
 import type { ChordTrackEdit } from '../core/chord-track';
 import { MaddieElement } from './base';
@@ -284,8 +284,8 @@ export class MaddieChordBar extends MaddieElement {
     const inversionLabel = sharesInversion ? CHORD_INVERSION_LABELS[inversion] : 'Mixed inversions';
     const voicing = sharesVoicing ? voicingOf(first) : '';
     const templateId = templateOf(first);
-    const template = sharesTemplate && templateId ? scaled?.performanceTemplates.find((item) => item.id === templateId) : undefined;
-    const patternName = template?.name ?? (templateId ? 'Unavailable' : 'None');
+    const knownName = sharesTemplate && scaled ? patternCatalog(scaled.performanceTemplates).names.get(templateId) : undefined;
+    const patternName = knownName ?? (templateId ? 'Unavailable' : 'None');
     const patternValue = sharesTemplate ? patternName : 'Mixed';
     const isPickerOpen = ed.view.patternPicker === 'selection';
     const voicings = offeredVoicings(scaled?.voicingNames ?? []).map((value) => ({ value, label: CHORD_VOICINGS[value] ?? value }));
@@ -300,7 +300,7 @@ export class MaddieChordBar extends MaddieElement {
       <span class="title" role="status">${title}</span>
       <button type="button" class="pattern-trigger" data-pattern-trigger aria-haspopup="dialog" aria-expanded=${isPickerOpen} ?disabled=${!scaled}
         @click=${(event: MouseEvent) => this.openPicker(ed, event.currentTarget as HTMLElement)}>
-        <span class="pattern-trigger-text" title=${template ? `Pattern: ${patternValue}` : nothing}><span class="pattern-prefix">Pattern:</span> ${patternValue}</span>${icons.chevron}
+        <span class="pattern-trigger-text" title=${knownName ? `Pattern: ${patternValue}` : nothing}><span class="pattern-prefix">Pattern:</span> ${patternValue}</span>${icons.chevron}
       </button>
       <span class="stepper" role="group" aria-label="Inversion">
         <button type="button" aria-label="Lower inversion" ?disabled=${!canLower}

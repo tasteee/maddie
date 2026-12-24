@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { ScaledT } from '@tasteee/scaled/types';
-import { PATTERN_SPEEDS, type PatternSpeed } from '../core';
+import { PATTERN_SPEEDS, patternCatalog, type PatternSpeed } from '../core';
 import { icons } from './icons';
 import { themeRegion, tokens } from './tokens';
 
@@ -14,12 +14,6 @@ const PROJECT = 'project';
 const FAVORITES = 'favorites';
 const PAGE_SIZE = 100;
 const STEPS = 16;
-
-export const formatPatternCategory = (category: string) => {
-  const isStrummed = category === 'StrummedSequences';
-  if (isStrummed) return 'Strummed sequences';
-  return category;
-};
 
 /** Favorite patterns belong to the person, not a project, so they live in this browser. */
 export const readPatternFavorites = (): string[] => {
@@ -62,7 +56,7 @@ export const patternRhythm = (template: TemplateT): boolean[] => {
 
 /**
  * Browse ~1,000 performance patterns: All, the ones used in this project, Favorites, then by
- * category. Hold a row to audition it, and release to choose it.
+ * group. Hold a row to audition it, and release to choose it.
  */
 @customElement('maddie-pattern-picker')
 export class MaddiePatternPicker extends LitElement {
@@ -146,7 +140,8 @@ export class MaddiePatternPicker extends LitElement {
       .results { display: flex; flex: 1; flex-direction: column; min-width: 0; }
       .rows { flex: 1; min-height: 0; padding: var(--space-1); overflow-y: auto; }
       .rows-heading { padding: var(--space-1) var(--space-2); color: var(--_text-muted); font-size: var(--font-size-xs); font-weight: 500; }
-      .row { display: grid; grid-template-columns: minmax(0, 1fr) 24px; align-items: center; gap: var(--space-1); height: 38px; padding-right: var(--space-1); border-radius: var(--radius-md); }
+      .rows-hint { font-weight: 400; color: var(--_text-faint); }
+      .row { display: grid; grid-template-columns: minmax(0, 1fr) 24px; align-items: center; gap: var(--space-1); height: 32px; padding-right: var(--space-1); border-radius: var(--radius-md); }
       .row:hover { background: var(--_surface); }
       .row.isApplied { background: color-mix(in oklch, var(--accent-secondary) 12%, transparent); }
       .row.isPlaying { background: color-mix(in oklch, var(--accent-secondary) 22%, transparent); }
@@ -168,9 +163,7 @@ export class MaddiePatternPicker extends LitElement {
       }
       .row-main:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
       .check { display: flex; color: var(--accent-secondary); }
-      .name { display: flex; flex-direction: column; min-width: 0; }
-      .name-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-      .name-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--_text-faint); font-size: var(--font-size-xs); }
+      .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
       .rhythm { display: grid; grid-template-columns: repeat(16, 4px); gap: 2px; }
       .step { height: 12px; border-radius: 1px; background: color-mix(in oklch, var(--_text) 10%, transparent); }
       .step.isHit { background: var(--_text-muted); }
@@ -282,7 +275,11 @@ export class MaddiePatternPicker extends LitElement {
   }
 
   private get templates(): readonly TemplateT[] {
-    return this.scaled?.performanceTemplates ?? [];
+    return this.catalog?.templates ?? [];
+  }
+
+  private get catalog() {
+    return this.scaled && patternCatalog(this.scaled.performanceTemplates);
   }
 
   private chooseList(list: string) {
@@ -346,7 +343,7 @@ export class MaddiePatternPicker extends LitElement {
     return true;
   }
 
-  private listed(): { heading: string; templates: readonly TemplateT[]; emptyText: string } {
+  private listed(): { heading: string; hint?: string; templates: readonly TemplateT[]; emptyText: string } {
     const isProject = this.list === PROJECT;
     if (isProject) {
       const byId = new Map(this.templates.map((item) => [item.id, item]));
@@ -361,8 +358,9 @@ export class MaddiePatternPicker extends LitElement {
     }
     const isAll = this.list === ALL;
     if (isAll) return { heading: `All patterns · ${this.templates.length}`, templates: this.templates, emptyText: 'No patterns.' };
-    const inCategory = this.templates.filter((item) => item.category === this.list);
-    return { heading: `${formatPatternCategory(this.list)} · ${inCategory.length}`, templates: inCategory, emptyText: 'No patterns.' };
+    const group = this.catalog?.groups.find((item) => item.id === this.list);
+    const templates = group?.templates ?? [];
+    return { heading: `${group?.label ?? ''} · ${templates.length}`, hint: group?.hint, templates, emptyText: 'No patterns.' };
   }
 
   private renderListButton(id: string, label: string, count: number) {
@@ -379,8 +377,8 @@ export class MaddiePatternPicker extends LitElement {
     const isFavorite = this.favorites.includes(template.id);
     const rowClass = ['row', isApplied ? 'isApplied' : '', isPlaying ? 'isPlaying' : ''].join(' ');
     const steps = patternRhythm(template);
-    const sub = `${formatPatternCategory(template.category)} · ${template.subcategory}`;
-    const starLabel = isFavorite ? `Remove ${template.name} from favorites` : `Add ${template.name} to favorites`;
+    const name = this.catalog?.names.get(template.id) ?? template.name;
+    const starLabel = isFavorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`;
     return html`<div class=${rowClass}>
       <button type="button" class="row-main" aria-pressed=${isApplied}
         @pointerdown=${(event: PointerEvent) => this.press(event, template.id)}
@@ -393,7 +391,7 @@ export class MaddiePatternPicker extends LitElement {
           else this.apply?.(template.id);
         }}>
         <span class="check">${isApplied ? icons.check : nothing}</span>
-        <span class="name"><span class="name-main">${template.name}</span><span class="name-sub">${sub}</span></span>
+        <span class="name">${name}</span>
         <span class="rhythm" aria-hidden="true">${steps.map((isHit) => html`<span class=${isHit ? 'step isHit' : 'step'}></span>`)}</span>
       </button>
       <button type="button" class="star" aria-pressed=${isFavorite} aria-label=${starLabel} title=${starLabel}
@@ -430,7 +428,6 @@ export class MaddiePatternPicker extends LitElement {
   render() {
     const hasTemplates = this.templates.length > 0;
     if (!hasTemplates) return html`<div class="shell" data-theme="dark"><div class="empty" role="status">Loading patterns…</div></div>`;
-    const categories = [...new Set(this.templates.map((item) => item.category))].sort();
     const listed = this.listed();
     const pageCount = Math.max(1, Math.ceil(listed.templates.length / PAGE_SIZE));
     const page = Math.min(this.page, pageCount - 1);
@@ -456,12 +453,11 @@ export class MaddiePatternPicker extends LitElement {
           ${this.renderListButton(PROJECT, 'In this project', projectCount)}
           ${this.renderListButton(FAVORITES, 'Favorites', this.favorites.length)}
           <div class="divider"></div>
-          ${categories.map((category) => this.renderListButton(category, formatPatternCategory(category),
-            this.templates.filter((item) => item.category === category).length))}
+          ${this.catalog?.groups.map((group) => this.renderListButton(group.id, group.label, group.templates.length))}
         </div>
         <div class="results">
           <div class="rows">
-            <div class="rows-heading">${listed.heading}</div>
+            <div class="rows-heading">${listed.heading}${listed.hint ? html` <span class="rows-hint">· ${listed.hint}</span>` : nothing}</div>
             ${shown.length ? shown.map((template) => this.renderRow(template)) : html`<p class="empty">${listed.emptyText}</p>`}
           </div>
           ${pageCount > 1 ? html`<nav class="pagination" aria-label="Pattern pages">
