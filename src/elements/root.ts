@@ -82,6 +82,7 @@ export class MaddieRoot extends LitElement {
 
   constructor() {
     super();
+    hideTooltipsOnPress(this);
     this.addEventListener('context-request', (e: Event) => {
       const req = e as ContextRequestEvent;
       if (req.context !== editorContext) return;
@@ -121,7 +122,6 @@ export class MaddieRoot extends LitElement {
         if (!active || active === document.body) this.focus({ preventScroll: true });
       });
     });
-    hideTooltipsOnPress(this);
     this.wireEvents();
   }
 
