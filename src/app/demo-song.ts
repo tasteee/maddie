@@ -69,7 +69,7 @@ export function loadDemoSong(editor: Editor): boolean {
     // New tracks go in first: a document is never without a track.
     for (const track of tracks) tx.addTrack(track);
     for (const id of emptyTrackIds) tx.removeTrack(id);
-    tx.setMeta('tempo', DEMO_TEMPO);
+    tx.setMeta('tempo', [{ tick: 0, bpm: DEMO_TEMPO }]);
     tx.setMeta('key', parseKey(DEMO_KEY));
   });
   editor.setActiveTrack(tracks[0].id);

@@ -11,7 +11,7 @@ describe('loadDemoSong', () => {
     expect(editor.trackList.map((track) => track.name)).toEqual(['Chords', 'Bass', 'Lead']);
     expect(editor.doc.tracks.map((track) => track.notes.length))
       .toEqual([demoChords().length, demoBass().length, demoLead().length]);
-    expect(editor.meta.tempo).toBe(DEMO_TEMPO);
+    expect(editor.meta.tempo).toEqual([{ tick: 0, bpm: DEMO_TEMPO }]);
     expect(editor.meta.key && formatKey(editor.meta.key)).toBe('C Minor');
     expect(editor.activeTrackId).toBe(editor.trackIds[0]);
   });
@@ -24,7 +24,7 @@ describe('loadDemoSong', () => {
     editor.undo();
     expect(editor.trackIds).toEqual(emptyTrackIds);
     expect(editor.hasAnyNotes).toBe(false);
-    expect(editor.meta.tempo).toBe(tempo);
+    expect(editor.meta.tempo).toEqual(tempo);
     editor.redo();
     expect(editor.trackIds).toHaveLength(3);
   });
