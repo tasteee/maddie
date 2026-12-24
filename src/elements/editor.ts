@@ -1,11 +1,14 @@
 import { unsafeCSS, html } from 'lit';
 import { icons } from './icons';
 import { ref } from 'lit/directives/ref.js';
-import { customElement } from 'lit/decorators.js';
+import { customElement, property } from 'lit/decorators.js';
+import type { Editor } from '../core';
 import { MaddieRoot } from './root';
 import { styleEditorToast } from './zest';
 import { themeRegion } from './tokens';
 import './toggle-palette';
+import './shortcuts-help';
+import './empty-hint';
 import './sections';
 import editorCss from './editor.css?raw';
 
@@ -20,6 +23,12 @@ export class MaddieEditor extends MaddieRoot {
     ...themeRegion,
     unsafeCSS(editorCss),
   ];
+
+  /**
+   * Loads a demo song into an empty project. When set, the empty grid offers a "Load demo song" button.
+   * The editor ships no song of its own: the app passes one in.
+   */
+  @property({ attribute: false }) loadDemo?: (editor: Editor) => void;
 
   private stopViewUpdates?: () => void;
 
@@ -41,6 +50,7 @@ export class MaddieEditor extends MaddieRoot {
 
   protected shortcutKeymap() {
     return {
+      '?': this.toggleShortcuts,
       t: () => this.openPalette('toggle'),
       '/': () => this.openPalette('panels'),
       g: () => this.openEditMenu('grid'),
@@ -52,6 +62,13 @@ export class MaddieEditor extends MaddieRoot {
   private openPalette(kind: 'toggle' | 'panels') {
     this.renderRoot.querySelector('maddie-toggle-palette')?.open(kind);
   }
+
+  /** Open the keyboard and mouse reference, or close it if it's open. */
+  toggleShortcuts = () => {
+    this.renderRoot.querySelector('maddie-shortcuts-help')?.toggle();
+  };
+
+  private onLoadDemo = () => this.loadDemo?.(this.editor);
 
   private openEditMenu(kind: 'grid' | 'fold') {
     let focus = document.activeElement;
@@ -88,6 +105,8 @@ export class MaddieEditor extends MaddieRoot {
           <maddie-piano-roll part="piano-roll"></maddie-piano-roll>
           <maddie-zoom part="zoom-pad"></maddie-zoom>
           <maddie-chord-bar part="chord-bar"></maddie-chord-bar>
+          <maddie-empty-hint part="empty-hint" .onShowShortcuts=${this.toggleShortcuts}
+            .onLoadDemo=${this.loadDemo ? this.onLoadDemo : undefined}></maddie-empty-hint>
           <maddie-silent-badge part="silent-badge"></maddie-silent-badge>
           <z-toaster ${ref(styleEditorToast)} position="bottom-center" part="toast"></z-toaster>
           <div class="lane-head" part="lane-head">
@@ -104,6 +123,7 @@ export class MaddieEditor extends MaddieRoot {
         <slot name="footer"></slot>
       </div>
       <maddie-toggle-palette></maddie-toggle-palette>
+      <maddie-shortcuts-help></maddie-shortcuts-help>
       <slot></slot>
     `;
   }

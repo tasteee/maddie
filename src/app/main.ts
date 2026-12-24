@@ -4,16 +4,22 @@ import { toMidiVelocity, type Output } from '../core';
 import '@tasteee/zest/ink.css';
 import '@tasteee/zest/fonts.css';
 import '../elements';
+import { Engine } from '../engine/engine';
 import { OutputRouter } from '../engine/output-router';
 import './project-menu';
 import type { MaddieProjectMenu } from './project-menu';
 import { CLOUD_INDEX_STORAGE_KEY } from './cloud-reconcile';
 import { CloudSync } from './cloud-sync';
+import { loadDemoSong } from './demo-song';
 import { MaddieCloudClient } from './maddie-cloud';
 import { PROJECT_STORAGE_KEY, Projects } from './projects';
 
 const editorEl = document.querySelector('maddie-editor')!;
 const editor = editorEl.editor;
+// An empty project offers the demo song (see <maddie-empty-hint>).
+editorEl.loadDemo = (target) => {
+  if (loadDemoSong(target)) Engine.for(target).centerOnNotes({ resetTime: true, animate: true });
+};
 
 // ── Sound: Maddie only dispatches notes. smplr makes the sound. ───────
 const audioContext = new AudioContext();
