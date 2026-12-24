@@ -6,6 +6,7 @@ import '@tasteee/zest/fonts.css';
 import '../elements';
 import { OutputRouter } from '../engine/output-router';
 import './project-menu';
+import './drop-zone';
 import type { MaddieProjectMenu } from './project-menu';
 import { CLOUD_INDEX_STORAGE_KEY } from './cloud-reconcile';
 import { CloudSync } from './cloud-sync';
@@ -162,6 +163,10 @@ const projectMenu = document.querySelector<MaddieProjectMenu>('maddie-project-me
 projectMenu.editor = editor;
 projectMenu.projects = projects;
 projectMenu.cloud = cloudSync;
+
+const dropZone = document.querySelector('maddie-drop-zone')!;
+dropZone.editor = editor;
+dropZone.projects = projects;
 
 const flushAll = () => {
   projects.flush();

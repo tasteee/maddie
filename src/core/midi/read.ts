@@ -33,6 +33,10 @@ const SF_TO_MAJOR: Record<number, number> = { [-7]: 11, [-6]: 6, [-5]: 1, [-4]: 
 
 export class MidiParseError extends Error {}
 
+/** True for a file named .mid, .midi or .smf, or typed as MIDI. */
+export const isMidiFile = (file: { name: string; type?: string }) =>
+  /\.(mid|midi|smf)$/i.test(file.name) || file.type === 'audio/midi' || file.type === 'audio/x-midi';
+
 /** Parse a Standard MIDI File (type 0 or 1). */
 export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: MidiImportOptions = {}): MidiImport {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);

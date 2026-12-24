@@ -184,8 +184,10 @@ export class MaddiePianoRoll extends CanvasElement {
 
   private dragDepth = 0;
 
+  // A host page can take file drops itself (Maddie's app opens .maddie files and asks about MIDI):
+  // it calls `preventDefault()` on the drag events before they reach the roll, and the roll steps aside.
   private hasFiles(e: DragEvent) {
-    return [...(e.dataTransfer?.types ?? [])].includes('Files');
+    return !e.defaultPrevented && [...(e.dataTransfer?.types ?? [])].includes('Files');
   }
 
   private onDragEnter = (e: DragEvent) => {
