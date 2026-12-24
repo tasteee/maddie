@@ -9,20 +9,20 @@ Rearrange the song on every track at once.
 
 ## Duplicate a section
 
-- **Where:** Right-click the section → **Duplicate section with music**
+- **Where:** Right-click the section → **Duplicate**
 - **Shortcut:** Ctrl+D
 
 ## Add empty space
 
-- **Where:** Right-click the section → **Insert empty section before** or **after**
+- **Where:** Right-click the section → **Insert**, then the **+** on the side where the empty section goes
 
 ## Delete a section and its music
 
-- **Where:** Right-click the section → **Delete section and music**
+- **Where:** Right-click the section → **Delete**
 
 ## Select the music in a section
 
-- **Where:** Right-click the section → **Select in current track** or **Select in all tracks**
+- **Where:** Right-click the section → **Select notes** (current track) or **Select notes in all tracks**
 
 ## See also
 

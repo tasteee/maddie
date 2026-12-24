@@ -18,11 +18,11 @@ Name the parts of the song above the ruler.
 
 ## Split a section
 
-- **Where:** Right-click where you want the split
+- **Where:** Right-click where you want the split → **Split at bar …**, or **Split in half**
 
 ## Remove a label but keep the music
 
-- **Where:** Right-click the section → **Remove section label**
+- **Where:** Right-click the section, clear its name, and press Enter
 
 ## See also
 

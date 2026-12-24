@@ -121,7 +121,8 @@ interface Track {
 - `Delete`/`Backspace` right after clicking a track header (or with the header's tab focused) removes that track as one undo step; the track that takes its place becomes active. The last track stays.
 - Track edits (`addTrack`, `removeTrack`, `renameTrack`, `setTrackColor`, `setTrackMuted`, `setTrackSolo`) are undoable commands. `setActiveTrack` is not: like the selection, it is a view of the song. Changing the active track clears the selection.
 - `editor.notes()` and the `.notes` property on `<maddie-root>` mean the active track, so single-track code keeps working. Use `notesAllTracks(from, to)` to read every track.
-- Out of scope for now: per-track instrument or MIDI channel routing, cross-track selection, dragging notes between tracks, reordering tracks.
+- Each track has its own sound (built-in instrument or MIDI output) and exports on its own MIDI channel. Tracks can be reordered by dragging their tabs.
+- Out of scope for now: cross-track selection and dragging notes between tracks.
 - `data` lets consumers attach anything (ids from their DB, lyrics, articulations).
 
 #### 3.1.1 Velocity is a 0–1 float
@@ -436,7 +437,7 @@ Safe double-define (no throw if already registered with same class).
 
 **We own the clock. We dispatch MIDI. The consumer makes the sound.**
 
-No built-in synth. The playhead, follow-mode, loop region, note highlighting, and ruler all need a clock, so that's ours. Sound varies wildly per app, so we only emit note events.
+The library itself ships no synth: the playhead, follow-mode, loop region, note highlighting, and ruler all need a clock, so that's ours, and the core only emits note events. The Maddie app adds sound on top: 17 sampled instruments through smplr (`src/app/main.ts`), plus MIDI output.
 
 ```
 Transport (core) ── schedules ──▶ note events
