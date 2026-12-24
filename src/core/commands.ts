@@ -345,8 +345,11 @@ export class Commands {
     return midi;
   }
 
-  /** Append already parsed files in order, with one undo step and one color per file. */
-  appendMidiFiles(files: readonly { name: string; midi: MidiImport }[]): readonly Track[] {
+  /**
+   * Append already parsed files in order, with one undo step and one color per file.
+   * `replace` swaps out every existing track instead and takes tempo, meter and key from the first file.
+   */
+  appendMidiFiles(files: readonly { name: string; midi: MidiImport }[], { replace = false }: { replace?: boolean } = {}): readonly Track[] {
     if (!files.length) return [];
     const colorsInUse = [...this.editor.trackList];
     const tracks: Track[] = [];
@@ -361,7 +364,7 @@ export class Commands {
       // Count each file once when the palette wraps.
       colorsInUse.push(group[0]);
     }
-    this.applyImportedTracks(tracks);
+    this.applyImportedTracks(tracks, replace, replace ? files[0].midi : undefined);
     const committed = new Set(this.editor.trackIds);
     return tracks.filter((track) => committed.has(track.id));
   }

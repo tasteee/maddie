@@ -330,6 +330,28 @@ describe('midi import into tracks', () => {
     expect(editor.trackIds.slice(1)).toEqual(added.map((track) => track.id));
   });
 
+  it('replaces every track and takes the first file\'s tempo when asked', () => {
+    const editor = createEditor({ doc: { tempo: [{ tick: 0, bpm: 108 }] } });
+    editor.commands.add([note(90)]);
+    const oldIds = editor.trackIds;
+    const fast = createEditor({ doc: { tempo: [{ tick: 0, bpm: 140 }] } });
+    fast.commands.add([note(72)]);
+
+    const added = editor.commands.appendMidiFiles([
+      { name: 'Fast.mid', midi: fromMidiFile(toMidiFile(fast.doc)) },
+      { name: 'Arrangement.mid', midi: fromMidiFile(buildSource()) },
+    ], { replace: true });
+
+    expect(editor.trackIds).toEqual(added.map((track) => track.id));
+    expect(editor.trackIds.some((id) => oldIds.includes(id))).toBe(false);
+    expect(editor.trackList.map((track) => track.name)).toEqual(['Fast', 'Arrangement — Melody', 'Arrangement — Bass']);
+    expect(editor.meta.tempo[0].bpm).toBe(140);
+    expect(editor.activeTrackId).toBe(added[0].id);
+    editor.undo();
+    expect(editor.trackIds).toEqual(oldIds);
+    expect(editor.meta.tempo[0].bpm).toBe(108);
+  });
+
   it('merges into the active track on request', () => {
     const editor = createEditor();
     editor.commands.addTrack({ name: 'Keep', notes: [note(80)] });

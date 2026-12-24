@@ -1,9 +1,7 @@
-import { downloadMidi, fromMidiFile, MidiParseError, toMidiFile, type Editor, type MaddieDoc, type MidiExportOptions, type MidiImport } from '../core';
+import { downloadMidi, fromMidiFile, isMidiFile, MidiParseError, toMidiFile, type Editor, type MaddieDoc, type MidiExportOptions, type MidiImport } from '../core';
 import { showEditorToast } from './zest';
 import { describeSaveResult, saveEditorFile } from './save-file';
 import { Engine } from '../engine/engine';
-
-const isMidi = (f: File) => /\.(mid|midi|smf)$/i.test(f.name) || f.type === 'audio/midi' || f.type === 'audio/x-midi';
 
 export const MIDI_ACCEPT = '.mid,.midi,.smf,audio/midi,audio/x-midi';
 
@@ -37,8 +35,20 @@ export function importMidiFile(editor: Editor, file: File, source: HTMLElement):
   return importMidiFiles(editor, [file], source);
 }
 
+export interface MidiFilesImportOptions {
+  /** Replace every track (and take tempo, meter and key from the first file) instead of appending. */
+  replace?: boolean;
+  /** Runs once the files are read, just before they are applied. Not called when nothing could be read. */
+  beforeApply?: () => void;
+}
+
 /** Append the readable, accepted files as a single undoable batch. */
-export async function importMidiFiles(editor: Editor, files: readonly File[], source: HTMLElement): Promise<boolean> {
+export async function importMidiFiles(
+  editor: Editor,
+  files: readonly File[],
+  source: HTMLElement,
+  { replace = false, beforeApply }: MidiFilesImportOptions = {},
+): Promise<boolean> {
   if (!files.length) return false;
   const engine = Engine.for(editor);
   const imported: { name: string; midi: MidiImport }[] = [];
@@ -49,7 +59,7 @@ export async function importMidiFiles(editor: Editor, files: readonly File[], so
   });
   try {
     for (const file of files) {
-      if (!isMidi(file)) {
+      if (!isMidiFile(file)) {
         errors.push(`${file.name} isn't a MIDI file`);
         continue;
       }
@@ -69,7 +79,8 @@ export async function importMidiFiles(editor: Editor, files: readonly File[], so
       engine.toast('MIDI import cancelled because the project changed.');
       return false;
     }
-    const tracks = editor.commands.appendMidiFiles(imported);
+    if (imported.length) beforeApply?.();
+    const tracks = editor.commands.appendMidiFiles(imported, { replace });
     if (errors.length) {
       const more = errors.length - 1;
       engine.toast(more ? `${errors[0]} · ${more} more files skipped` : errors[0], 'error');
