@@ -70,7 +70,13 @@ export async function importMidiFiles(
           new CustomEvent('maddie-import', { detail: { file, bytes }, bubbles: true, composed: true, cancelable: true }),
         );
         if (projectChanged) break;
-        if (go) imported.push({ name: file.name, midi: fromMidiFile(bytes, { ppq: editor.ppq }) });
+        if (!go) continue;
+        const midi = fromMidiFile(bytes, { ppq: editor.ppq });
+        if (!midi.notes.length) {
+          errors.push(midi.isTruncated ? `Couldn't read ${file.name}: the file is cut short before any notes` : `${file.name} has no notes to import`);
+          continue;
+        }
+        imported.push({ name: file.name, midi });
       } catch (err) {
         errors.push(err instanceof MidiParseError ? `Couldn't read ${file.name}: ${err.message}` : `Couldn't read ${file.name}`);
       }
@@ -88,7 +94,9 @@ export async function importMidiFiles(
     if (!tracks.length) return false;
     if (tracks[0].notes.length) engine.centerOnNotes({ resetTime: true, animate: true });
     const label = imported.length === 1 ? imported[0].name : `${imported.length} MIDI files`;
-    engine.toast(`Imported ${label} · ${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'}`);
+    const summary = `Imported ${label} · ${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'}`;
+    const caveat = describeImportCaveats(imported.map(({ midi }) => midi));
+    engine.toast(caveat ? `${summary} · ${caveat}` : summary, caveat ? 'warning' : 'info');
     return true;
   } catch {
     engine.toast('Could not import MIDI files', 'error');
@@ -96,6 +104,21 @@ export async function importMidiFiles(
   } finally {
     unwatch();
   }
+}
+
+/**
+ * What an import left out that changes how it sounds, in one short clause, or '' when nothing did.
+ * Maddie keeps notes only, so sustain pedal and pitch bends don't come along.
+ */
+export function describeImportCaveats(files: readonly MidiImport[]): string {
+  if (files.some((midi) => midi.isTruncated)) return 'the file was cut short, so its last part is missing';
+  const total = (pick: (midi: MidiImport) => number) => files.reduce((sum, midi) => sum + pick(midi), 0);
+  // Volume, pan and program changes are common setup events that don't change the notes, so stay quiet about them.
+  const left: string[] = [];
+  if (total((midi) => midi.skipped.sustain)) left.push('sustain pedal');
+  if (total((midi) => midi.skipped.pitchBends)) left.push('pitch bends');
+  if (!left.length) return '';
+  return `${left.join(' and ')} left out`;
 }
 
 /** Open the file picker and import the chosen files. Call from a user gesture. */

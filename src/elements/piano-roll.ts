@@ -32,7 +32,7 @@ import { mix, normalizeColor, withAlpha } from '../engine/theme';
 import { CanvasElement } from './canvas-element';
 import { icons } from './icons';
 import { importMidiFiles } from './midi-io';
-import { drawGhostNotes, drawPlayhead, drawTimeGrid, noteFill, playingFlash, resolveTrackColor, roundRect, type NoteState, type NoteStyle } from './paint';
+import { drawGhostNotes, drawNoteEndEdge, drawPlayhead, drawTimeGrid, noteFill, noteRect, playingFlash, resolveTrackColor, roundRect, type NoteState, type NoteStyle } from './paint';
 import type { Palette } from './tokens';
 import './zest';
 
@@ -1247,8 +1247,11 @@ export class MaddiePianoRoll extends CanvasElement {
     const isTrackAudible = ed.isTrackAudible(ed.activeTrackId);
     // TODO(design): Decide whether inactive notes should become editable.
     const drawNote = (n: Note, d: ReturnType<typeof engine.notes.resolve>, state: NoteState) => {
-      const x = (d.start - v.scrollTick) * v.pxPerTick;
-      const nw = Math.max(3, d.duration * v.pxPerTick);
+      // Snap both ends to whole pixels, the way grid lines are drawn, so every note ends
+      // exactly on the line where it ends (no gap, and the same at every zoom and scroll).
+      const startX = (d.start - v.scrollTick) * v.pxPerTick;
+      const x = Math.round(startX);
+      const nw = Math.max(3, Math.round(startX + d.duration * v.pxPerTick) - x);
       if (x > w || x + nw < 0) return;
       const row = rows.rowOf(d.pitch, now);
       const isSilent = !isTrackAudible || Boolean(n.muted);
@@ -1263,12 +1266,13 @@ export class MaddiePianoRoll extends CanvasElement {
       const shouldFade = !state.selected && fadeAmount > 0;
       const base = shouldFade ? fadedColor(ownColor) : ownColor;
       ctx.globalAlpha = alpha;
-      roundRect(ctx, x, y, nw - 2, nh, radius);
+      noteRect(ctx, x, y, nw, nh, radius);
       ctx.fillStyle = noteFill(p, base, { velocity: 1 }, state);
       ctx.fill();
+      drawNoteEndEdge(ctx, x, y, nw, nh, radius);
       // Chord-track notes sit inside the chord's own box, which already shows selection.
       const shouldRing = state.selected && !ed.chordRegions;
-      if (shouldRing) this.drawSelectionRing(ctx, p, x, y, nw - 2, nh, radius, style?.outline);
+      if (shouldRing) this.drawSelectionRing(ctx, p, x, y, nw, nh, radius, style?.outline);
       ctx.globalAlpha = 1;
     };
 

@@ -99,19 +99,23 @@ export const hideTooltipsOnPress = (host: HTMLElement) => {
 
 /** Editor toasts sit on the overlay surface with no dismiss button; see `z-toaster::part(...)` in editor.css. */
 export const styleEditorToast = (element?: Element) => connectShadow(element, (_root, host) => {
-  // Toasts use the opposite theme to the page.
-  const invert = () => {
-    const isPageDark = document.documentElement.dataset.theme === 'dark';
-    host.setAttribute('data-theme', isPageDark ? 'light' : 'dark');
-  };
-  new MutationObserver(invert).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  invert();
+  // Toasts always use the dark theme, in light mode too, so they stand out over the grid.
+  host.setAttribute('data-theme', 'dark');
 });
 
-export const showEditorToast = (title: string, kind?: Toast['kind']) => {
+const TOAST_TONES: Record<Toast['kind'], 'neutral' | 'warning' | 'danger'> = {
+  info: 'neutral',
+  capture: 'neutral',
+  warning: 'warning',
+  error: 'danger',
+};
+
+export const showEditorToast = (title: string, kind: Toast['kind'] = 'info', duration = 2400) => {
   const editors = document.querySelectorAll('maddie-editor');
   for (const editor of editors) editor.shadowRoot?.querySelector('z-toaster')?.toggleAttribute('data-capture', kind === 'capture');
-  toaster.show({ id: 'editor', title, tone: kind === 'warning' ? 'warning' : 'neutral', duration: 2400 });
+  // Errors stay up longer: they explain something the user has to act on.
+  const time = kind === 'error' ? Math.max(duration, 5000) : duration;
+  toaster.show({ id: 'editor', title, tone: TOAST_TONES[kind], duration: time });
 };
 
 const PLAIN_CHORD_WARNING_KEY = 'maddie-skip-plain-chord-warning';

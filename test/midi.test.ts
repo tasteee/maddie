@@ -234,3 +234,57 @@ describe('midi export for DAWs', () => {
     expect(parseKeyText('something else')).toBeNull();
   });
 });
+
+describe('midi import of damaged or unusual files', () => {
+  const u32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+  const header = (format: number, ntracks: number, ppq = 96) => [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, format, 0, ntracks, ppq >> 8, ppq & 0xff];
+  const chunk = (bytes: number[], length = bytes.length) => [0x4d, 0x54, 0x72, 0x6b, ...u32(length), ...bytes];
+  const note = [0, 0x90, 60, 100, 48, 0x80, 60, 0];
+  const end = [0, 0xff, 0x2f, 0];
+
+  it('ignores a tempo of 0 instead of making the bpm Infinity', () => {
+    const m = fromMidiFile(new Uint8Array([...header(0, 1), ...chunk([0, 0xff, 0x51, 3, 0, 0, 0, ...note, ...end])]));
+    expect(m.tempo).toEqual([{ tick: 0, bpm: 120 }]);
+  });
+
+  it('keeps tempos inside 20 to 400 BPM', () => {
+    // 1 microsecond per quarter would be 60,000,000 BPM.
+    const m = fromMidiFile(new Uint8Array([...header(0, 1), ...chunk([0, 0xff, 0x51, 3, 0, 0, 1, ...note, ...end])]));
+    expect(m.tempo[0].bpm).toBe(400);
+  });
+
+  it('skips a time signature with an impossible denominator', () => {
+    const m = fromMidiFile(new Uint8Array([...header(0, 1), ...chunk([0, 0xff, 0x58, 4, 4, 40, 24, 8, ...note, ...end])]));
+    expect(m.timeSignature).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
+  });
+
+  it('rejects format 2 files', () => {
+    expect(() => fromMidiFile(new Uint8Array([...header(2, 1), ...chunk([...note, ...end])]))).toThrow('Format 2');
+  });
+
+  it('rejects data bytes above 127', () => {
+    expect(() => fromMidiFile(new Uint8Array([...header(0, 1), ...chunk([0, 0x90, 60, 0x80 | 100, ...end])]))).toThrow('above 127');
+  });
+
+  it('keeps the notes before a file that ends partway through a track', () => {
+    const bytes = [...note, 0, 0x90, 64];
+    const m = fromMidiFile(new Uint8Array([...header(0, 1), ...chunk(bytes, bytes.length + 20)]));
+    expect(m.isTruncated).toBe(true);
+    expect(m.notes.map((n) => n.pitch)).toEqual([60]);
+  });
+
+  it('counts the controller, pitch bend and program events it reads past', () => {
+    // Program 5, sustain down, a centered bend (no change), then a real bend.
+    const track = [0, 0xc0, 5, 0, 0xb0, 64, 127, 0, 0xe0, 0, 64, 0, 0xe0, 0, 80, ...note, ...end];
+    const m = fromMidiFile(new Uint8Array([...header(0, 1), ...chunk(track)]));
+    expect(m.skipped).toMatchObject({ programChanges: 1, controllers: 1, sustain: 1, pitchBends: 1 });
+    expect(m.isTruncated).toBe(false);
+    expect(m.notes).toHaveLength(1);
+  });
+
+  it('reads a note-less file without notes', () => {
+    const m = fromMidiFile(new Uint8Array([...header(0, 1), ...chunk([...end])]));
+    expect(m.notes).toEqual([]);
+    expect(m.tracks).toEqual([]);
+  });
+});

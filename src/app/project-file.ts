@@ -219,11 +219,59 @@ export function readProject(value: unknown): MaddieProject {
   return value as unknown as MaddieProject;
 }
 
+/** Ticks per quarter note. Maddie writes 960; far more breaks zoom and MIDI export. */
+const MAX_PPQ = 96_000;
+/** The tempo range Maddie can set and play. */
+const MIN_BPM = 20;
+const MAX_BPM = 400;
+const MAX_METER = 64;
+const isPowerOfTwo = (n: number) => n > 0 && (n & (n - 1)) === 0;
+
+/**
+ * Checks a project file from outside the app (an import, a dropped file, a project folder) for
+ * values that pass the shape check but that Maddie never writes and can't play correctly.
+ * Throws a message that says what is wrong, so the file is rejected whole instead of half-loading.
+ * Projects already saved in this browser or the cloud skip this: they keep opening as before.
+ */
+export function checkProjectFile(project: MaddieProject): MaddieProject {
+  const { doc } = project;
+  const reject = (problem: string) => { throw new Error(`This Maddie project can't be opened: ${problem}.`); };
+  if (doc.ppq > MAX_PPQ) reject(`its timing resolution (${doc.ppq} ticks per beat) is higher than ${MAX_PPQ}`);
+  for (const { bpm } of doc.tempo) {
+    if (bpm < MIN_BPM || bpm > MAX_BPM) reject(`its tempo of ${bpm} BPM is outside ${MIN_BPM} to ${MAX_BPM}`);
+  }
+  for (const { numerator, denominator } of doc.timeSignature) {
+    if (numerator > MAX_METER || denominator > MAX_METER || !isPowerOfTwo(denominator)) {
+      reject(`its time signature ${numerator}/${denominator} isn't one Maddie can play`);
+    }
+  }
+  // Selection holds note ids across every track, so an id can only belong to one note.
+  const noteIds = new Set<string>();
+  const regionIds = new Set<string>();
+  for (const track of doc.tracks) {
+    const name = track.name?.trim() || 'a track';
+    for (const note of track.notes) {
+      if (noteIds.has(note.id)) reject(`two notes share the id "${note.id}"`);
+      noteIds.add(note.id);
+    }
+    for (const region of track.chordRegions ?? []) {
+      if (regionIds.has(region.id)) reject(`two chords share the id "${region.id}"`);
+      regionIds.add(region.id);
+      const { voicing } = region;
+      if (voicing !== undefined && !Object.prototype.hasOwnProperty.call(CHORD_VOICINGS, voicing)) {
+        reject(`a chord in ${name} uses an unknown voicing "${voicing}"`);
+      }
+    }
+  }
+  return project;
+}
+
+/** Reads a .maddie file's text, and checks it the way outside files are checked (see `checkProjectFile`). */
 export function parseProject(json: string): MaddieProject {
   let value: unknown;
   try { value = JSON.parse(json); }
   catch { throw new Error('This Maddie project is not valid JSON.'); }
-  return readProject(value);
+  return checkProjectFile(readProject(value));
 }
 
 export const projectFilename = (name: string) => {

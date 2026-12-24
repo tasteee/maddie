@@ -98,8 +98,10 @@ export function drawGhostNotes(
     const note = ghost.note;
     const rowAlpha = engine.rows.alphaOf(Math.round(note.pitch), now);
     if (rowAlpha <= 0.01) continue;
-    const x = (note.start - v.scrollTick) * v.pxPerTick;
-    const noteWidth = Math.max(3, note.duration * v.pxPerTick);
+    // Whole pixels, like the active track's notes, so ghosts end on their grid line too.
+    const startX = (note.start - v.scrollTick) * v.pxPerTick;
+    const x = Math.round(startX);
+    const noteWidth = Math.max(3, Math.round(startX + note.duration * v.pxPerTick) - x);
     const row = engine.rows.rowOf(note.pitch, now);
     const y = (row - v.scrollRow) * rowHeight + 1;
     const isOffscreen = x > width || x + noteWidth < 0 || y > height || y + inner < 0;
@@ -108,7 +110,7 @@ export function drawGhostNotes(
     const edgeAlpha = ghost.selected ? 0.95 : ghost.isAudible ? GHOST_EDGE_ALPHA : GHOST_MUTED_EDGE_ALPHA;
     ctx.globalAlpha = rowAlpha;
     ctx.strokeStyle = withAlpha(color, edgeAlpha);
-    roundRect(ctx, x + 0.5, y + 0.5, Math.max(0, noteWidth - 3), inner - 1, radius);
+    noteRect(ctx, x + 0.5, y + 0.5, Math.max(0, noteWidth - 1), inner - 1, radius);
     if (ghost.selected) {
       ctx.fillStyle = withAlpha(color, 0.26);
       ctx.fill();
@@ -248,6 +250,30 @@ export function drawPlayhead(ctx: CanvasRenderingContext2D, editor: Editor, v: D
     ctx.fillStyle = p.playhead;
     ctx.fillRect(playheadX, 0, 1, height);
   }
+}
+
+/** The end of a note keeps only a slight rounding, so it reads as reaching its grid line. */
+const NOTE_END_RADIUS = 1;
+
+/** A note's path: its full width, with softer corners at the start than at the end. */
+export function noteRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const start = Math.max(0, Math.min(r, w / 2, h / 2));
+  const end = Math.min(start, NOTE_END_RADIUS);
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, [start, end, end, start]);
+}
+
+/**
+ * A thin darker line just inside a note's end. Notes are drawn to their full length, so
+ * back-to-back notes touch; this keeps where one ends and the next starts easy to see.
+ */
+export function drawNoteEndEdge(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  if (w < 4 || h < 3) return;
+  const end = Math.min(r, NOTE_END_RADIUS, w / 2, h / 2);
+  const fill = ctx.fillStyle;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fillRect(x + w - 1, y + end, 1, h - end * 2);
+  ctx.fillStyle = fill;
 }
 
 /** Rounded rect path (radius clamped to size). */

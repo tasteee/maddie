@@ -91,25 +91,28 @@ maddie-silent-badge {
   z-index: 3;
   margin-top: var(--space-2);
 }
-/* Toasts make room for the badge while it shows. */
-maddie-silent-badge[is-showing] ~ z-toaster {
-  margin-top: 48px;
-}
-/* Toasts: one fixed spot, top-center of the grid, in the inverted theme
-   (see styleEditorToast), so they stand out in a busy grid. */
+/* Toasts: one fixed spot, the bottom-right corner of the roll, always in the dark theme
+   (see styleEditorToast) so they stand out in a busy grid. Top-center is left to notices
+   like the silent-track badge, and the side panels stay clear. */
 z-toaster {
   position: relative;
   grid-area: roll;
-  justify-self: center;
-  align-self: start;
+  justify-self: end;
+  align-self: end;
+  z-index: 4;
   top: auto;
   bottom: auto;
   left: auto;
+  inset-inline-end: auto;
   transform: none;
-  margin-top: 16px;
+  margin: 0 calc(var(--_zoom-bar-size) + var(--space-3)) calc(var(--_zoom-bar-size) + var(--space-3)) 0;
   height: 0;
-  justify-content: start;
-  align-items: center;
+  justify-content: end;
+  align-items: end;
+}
+/* Toasts rise above the floating chord bar while it shows. */
+maddie-chord-bar[is-open] ~ z-toaster {
+  margin-bottom: calc(var(--_zoom-bar-size) + var(--space-3) + 48px);
 }
 z-toaster::part(close) {
   display: none;
@@ -117,6 +120,7 @@ z-toaster::part(close) {
 /* Zest's tint gradient has no accent on neutral toasts. */
 z-toaster::part(panel) {
   inline-size: max-content;
+  max-inline-size: min(26rem, 70cqw);
   background-color: var(--surface-overlay);
 }
 /* A capture toast leads with a red recording dot. */
