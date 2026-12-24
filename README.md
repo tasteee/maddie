@@ -2,7 +2,7 @@
 
 A browser-based MIDI editor, built on [Zest](https://github.com/tasteee/zest) design system.
 
-Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+Live demo: https://tasteee.github.io/maddie/ · [User guide](docs/guide/README.md) · Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Highlights
 
