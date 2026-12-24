@@ -7,6 +7,7 @@ import {
   formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey, snapTick,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
+import { formatKeyName } from '../core';
 import type { ChordDrag, Engine } from '../engine/engine';
 import { MaddieElement } from './base';
 import { partStyles } from './controls';
@@ -103,7 +104,7 @@ export class MaddieChords extends MaddieElement {
         background: var(--_surface);
       }
       .strip-title { font-weight: 600; }
-      .strip-sub { color: var(--_text-faint); font-size: var(--font-size-xs); }
+      .strip-sub { min-height: 0; overflow: hidden; text-overflow: ellipsis; color: var(--_text-faint); font-size: var(--font-size-xs); }
       .count-badge {
         display: inline-flex;
         align-items: center;
@@ -151,7 +152,7 @@ export class MaddieChords extends MaddieElement {
       .main { display: flex; flex-direction: column; flex: none; width: var(--maddie-chords-width, 352px); min-width: 0; background: var(--_bg); color: var(--_text); }
       .main-head { display: flex; align-items: center; gap: var(--space-1); height: 48px; flex: none; padding: 0 var(--space-3) 0 6px; box-sizing: border-box; border-bottom: 1px solid var(--_border); }
       .main-title { font-weight: 600; }
-      .key-pill { display: inline-flex; align-items: center; height: 22px; margin-left: var(--space-1); padding: 0 var(--space-2); border-radius: 999px; background: var(--_surface-2); color: var(--_text-muted); font-size: var(--font-size-xs); font-weight: 600; }
+      .key-pill { display: inline-block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 22px; height: 22px; margin-left: var(--space-1); padding: 0 var(--space-2); border-radius: 999px; background: var(--_surface-2); color: var(--_text-muted); font-size: var(--font-size-xs); font-weight: 600; }
       .tabs { display: flex; gap: 2px; margin: var(--space-3) var(--space-3) 0; padding: 2px; border: 1px solid var(--_border); border-radius: var(--radius-md); background: var(--_surface); }
       .tab { flex: 1; height: 26px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--_text-muted); font-weight: 500; cursor: pointer; }
       .tab:hover { color: var(--_text); }
@@ -969,12 +970,12 @@ export class MaddieChords extends MaddieElement {
   private renderMain(ed: Editor, theme: string | undefined, craftTheme: string | undefined) {
     const isOpen = ed.view.chordsPanel;
     const toggle = () => ed.setView({ chordsPanel: !isOpen, patternPicker: null });
-    const keyName = ed.key && ed.key.scale !== 'chromatic' ? `${pitchClassName(ed.key.root)} ${ed.key.scale}` : 'No key';
+    const keyName = ed.key && ed.key.scale !== 'chromatic' ? formatKeyName(ed.key) : 'No key';
     if (!isOpen) {
       return html`<section class="strip" data-theme=${theme ?? nothing} aria-label="Chords">
         <button type="button" class="fold" aria-expanded="false" aria-label="Open chords" title="Open chords   / + C" @click=${toggle}>${icons.back}</button>
         <span class="strip-title vertical">Chords</span>
-        <span class="strip-sub vertical">${keyName}</span>
+        <span class="strip-sub vertical" title=${keyName}>${keyName}</span>
       </section>`;
     }
     const tab = ed.view.chordsTab;
@@ -982,7 +983,7 @@ export class MaddieChords extends MaddieElement {
     return html`<section class="main" data-theme=${theme ?? nothing} aria-label="Chords">
       <div class="main-head">
         <button type="button" class="fold" aria-expanded="true" aria-label="Fold chords" title="Fold chords   / + C" @click=${toggle}>${forwardIcon}</button>
-        <span class="main-title">Chords</span><span class="key-pill">${keyName}</span>
+        <span class="main-title">Chords</span><span class="key-pill" title=${keyName}>${keyName}</span>
       </div>
       <div class="tabs" role="tablist" aria-label="Chord lists">
         <button type="button" class="tab" role="tab" aria-selected=${tab === 'all'} @click=${() => ed.setView({ chordsTab: 'all' })}>All<span class="tab-count">${libraryCount}</span></button>

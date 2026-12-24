@@ -148,6 +148,9 @@ export function parseKey(input: string | null | undefined): Key | null {
 
 export const formatKey = (key: Key) => `${pitchClassName(key.root)} ${SCALES[key.scale].name}`;
 
+/** How the editor shows a key: `E harmonic minor`, `C♯ major`. */
+export const formatKeyName = (key: Key) => `${pitchClassName(key.root)} ${SCALES[key.scale].name.toLowerCase()}`;
+
 const maskCache = new Map<string, boolean[]>();
 
 /** 12 booleans, index = pitch class. */

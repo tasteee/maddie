@@ -1,8 +1,8 @@
 export const MIN_PITCH = 0;
 export const MAX_PITCH = 127;
 
-// Spelled the way a key signature does: C♯ and F♯ as sharps, E♭, A♭ and B♭ as flats.
-const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+// Always sharps, in every key: D♯, never E♭. One name per note keeps the roll easy to read.
+const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
 
 export const pitchClass = (pitch: number) => ((pitch % 12) + 12) % 12;

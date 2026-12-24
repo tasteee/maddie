@@ -18,6 +18,7 @@ import {
   setGridModifier,
   detectKey,
   displayPitchClass,
+  formatKeyName,
   getEditorScaleId,
   inScale,
   SCALES,
@@ -500,8 +501,7 @@ export class MaddieKeySelect extends ControlElement {
   };
 }
 
-const formatEditorKey = (key: NonNullable<Editor['key']>) =>
-  `${displayPitchClass(key.root)} ${SCALES[key.scale].name.toLowerCase()}`;
+const formatEditorKey = (key: NonNullable<Editor['key']>) => formatKeyName(key);
 
 @customElement('maddie-scale-lock')
 export class MaddieScaleLock extends ControlElement {
