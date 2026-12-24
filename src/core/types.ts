@@ -76,7 +76,7 @@ export interface Track {
   route?: TrackRouteT;
   /** Silent during playback. Its notes still show in the roll. */
   muted?: boolean;
-  /** When any track is soloed, only soloed tracks play. */
+  /** When any track is soloed, only soloed tracks play, even soloed tracks that are muted: solo wins over mute. */
   solo?: boolean;
   /** Present on Chord Tracks. Notes are the rendered MIDI for these regions. */
   chordRegions?: readonly ChordRegion[];

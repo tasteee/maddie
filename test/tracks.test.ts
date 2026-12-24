@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEditor, fromMidiFile, getAudibleTrackIds, getTrackSilence, toMidiFile } from '../src/core';
+import {
+  createEditor, describeTrackSilence, fromMidiFile, getAudibleTrackIds, getTrackSilence, isMuteOverriddenBySolo, toMidiFile,
+} from '../src/core';
 
 const PPQ = 960;
 const note = (pitch: number, start = 0) => ({ pitch, start, duration: PPQ / 2, velocity: 0.8 });
@@ -161,11 +163,22 @@ describe('reading across tracks', () => {
     editor.commands.setTrackMuted(firstId, true);
     expect(editor.isTrackAudible(firstId)).toBe(false);
     editor.commands.setTrackSolo(firstId, true);
-    // Muted wins over solo; a solo elsewhere silences the rest.
-    expect(getAudibleTrackIds(editor.trackList).size).toBe(0);
+    // Solo wins over mute; a solo elsewhere silences the rest.
+    expect([...getAudibleTrackIds(editor.trackList)]).toEqual([firstId]);
     editor.commands.setTrackMuted(firstId, false);
     expect(editor.isTrackAudible(firstId)).toBe(true);
     expect(editor.isTrackAudible(secondId)).toBe(false);
+    // Unsoloing brings the mute back.
+    editor.commands.setTrackMuted(firstId, true);
+    editor.commands.setTrackSolo(firstId, false);
+    expect(editor.isTrackAudible(firstId)).toBe(false);
+    expect(editor.isTrackAudible(secondId)).toBe(true);
+  });
+
+  it('flags a mute that a solo overrides', () => {
+    expect(isMuteOverriddenBySolo({ id: 'a', muted: true, solo: true })).toBe(true);
+    expect(isMuteOverriddenBySolo({ id: 'a', muted: true })).toBe(false);
+    expect(isMuteOverriddenBySolo({ id: 'a', solo: true })).toBe(false);
   });
 
   it('schedules only audible tracks', () => {
@@ -356,5 +369,18 @@ describe('getTrackSilence', () => {
   it('names the soloed tracks when a solo leaves this one out', () => {
     const tracks = [track('a'), track('b', { solo: true, name: 'Bass' }), track('c', { solo: true })];
     expect(getTrackSilence(tracks, 'a')).toEqual({ kind: 'solo', soloedNames: ['Bass', 'Track 3'] });
+  });
+
+  it('is null for a soloed track that is also muted, since solo wins', () => {
+    expect(getTrackSilence([track('a', { muted: true, solo: true }), track('b')], 'a')).toBeNull();
+  });
+});
+
+describe('describeTrackSilence', () => {
+  it('says what keeps the track quiet', () => {
+    expect(describeTrackSilence({ kind: 'muted' })).toBe('This track is muted');
+    expect(describeTrackSilence({ kind: 'solo', soloedNames: ['Bass'] })).toBe('Bass is soloed');
+    expect(describeTrackSilence({ kind: 'solo', soloedNames: ['Bass', 'Keys'] })).toBe('Bass and Keys are soloed');
+    expect(describeTrackSilence({ kind: 'solo', soloedNames: ['Bass', 'Keys', 'Pad'] })).toBe('3 other tracks are soloed');
   });
 });

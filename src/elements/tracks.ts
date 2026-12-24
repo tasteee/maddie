@@ -4,10 +4,11 @@ import { live } from 'lit/directives/live.js';
 import { ref } from 'lit/directives/ref.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { createId, getTrackName } from '../core';
+import { createId, getTrackName, isMuteOverriddenBySolo } from '../core';
 import type { Editor, TrackMetaT } from '../core';
 import { modKeyLabel } from '../engine/keymap';
 import { OutputRouter } from '../engine/output-router';
+import { deleteTrackFromKey, isTrackDeleteKey } from '../engine/track-delete';
 import { MaddieElement } from './base';
 import { icons } from './icons';
 import { requestMidiExport } from './midi-io';
@@ -143,6 +144,15 @@ export class MaddieTracks extends MaddieElement {
   private renderName = (ed: Editor, track: TrackMetaT, name: string, isActive: boolean, isChord: boolean) => {
     const activate = () => ed.setActiveTrack(track.id);
     const onKey = (event: KeyboardEvent) => {
+      if (isTrackDeleteKey(event)) {
+        // Delete or Backspace on a focused tab removes that track; focus moves to the tab that takes its place.
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        const didRemove = deleteTrackFromKey(ed, track.id);
+        if (didRemove) void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.isActive .track-name')?.focus());
+        return;
+      }
       if (event.key !== 'F2') return;
       event.preventDefault();
       const tab = (event.currentTarget as HTMLElement).closest('.track');
@@ -152,6 +162,7 @@ export class MaddieTracks extends MaddieElement {
     // Select on pointerdown: the sortable captures the pointer, which can swallow the click.
     return html`<button type="button" class="track-name" role="tab" title=${isChord ? `${name} · Chord track` : name}
       aria-description=${isChord ? 'Chord track' : nothing} tabindex=${tabIndex} aria-selected=${isActive}
+      data-track-id=${track.id}
       @pointerdown=${activate} @click=${activate} @keydown=${onKey}>
       ${isChord ? html`<span class="track-type" aria-hidden="true">${icons.chordTrack}</span>` : nothing}
       <span class="track-name-text">${name}</span>
@@ -260,13 +271,15 @@ export class MaddieTracks extends MaddieElement {
     const soloLabel = 'Solo ' + name;
     const mute = () => ed.commands.setTrackMuted(track.id, !track.muted);
     const isImplied = isSilent && !track.muted;
-    const muteTip = isImplied ? 'Another track is soloed' : muteLabel;
+    // Muted and soloed: the solo wins, so M dims to show its mute is on hold.
+    const isOverridden = isMuteOverriddenBySolo(track);
+    const muteTip = isOverridden ? 'Solo overrides mute while this track is soloed' : isImplied ? 'Another track is soloed' : muteLabel;
     const additiveClick = `${modKeyLabel}+click`;
     const hasOtherSolo = track.solo && ed.trackList.some((other) => other.id !== track.id && other.solo);
     const soloTip = track.solo
       ? hasOtherSolo ? `Solo this track alone. ${additiveClick} to unsolo just this track.` : 'Unsolo this track.'
       : `Solo this track. ${additiveClick} to keep other tracks soloed.`;
-    const muteClasses = classMap({ 'track-toggle': true, mute: true, isImplied });
+    const muteClasses = classMap({ 'track-toggle': true, mute: true, isImplied, isOverridden });
     const solo = (event: MouseEvent) => {
       const isAdditive = event.ctrlKey || event.metaKey;
       ed.commands.soloTrack(track.id, isAdditive);

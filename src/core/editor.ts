@@ -265,7 +265,7 @@ export class Editor extends Emitter<EditorEvents> {
     return getTrackColor(track, index);
   }
 
-  /** Does this track play? Not muted, and soloed if anything is soloed. */
+  /** Does this track play? Soloed if anything is soloed (solo wins over mute), otherwise not muted. */
   isTrackAudible(trackId: string): boolean {
     return getAudibleTrackIds(this.trackList).has(trackId);
   }
