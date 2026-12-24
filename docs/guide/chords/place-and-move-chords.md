@@ -5,7 +5,6 @@ Get chords into your song and put them in order.
 ## Place a chord
 
 - **Where:** Drag it from the Chords panel to the grid
-- **Shortcut:** Enter on a chord places it at the marker
 
 ## Place a chord as plain notes
 
