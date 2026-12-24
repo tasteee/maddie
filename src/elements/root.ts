@@ -79,11 +79,6 @@ export class MaddieRoot extends LitElement {
   private engine = Engine.for(this.editor);
   private heldShortcuts = new HeldShortcuts(this.editor, () => this.shortcutKeymap());
   private velocityEntry?: { text: string; timer?: number; trackId: string; selection: Editor['selection'] };
-  /**
-   * The last clicked control marked `data-enter-target`. A click moves focus to the editor
-   * (so Space keeps playing), so Enter is handed back to that control instead of stopping.
-   */
-  private enterTarget?: HTMLElement;
   /** Zest popovers open inside the editor. Escape closes them before it deselects. */
   private openPopovers = new Set<HTMLElement & { isOpen?: boolean }>();
 
@@ -110,7 +105,6 @@ export class MaddieRoot extends LitElement {
     this.addEventListener('mousedown', (event) => {
       const path = event.composedPath();
       const target = path[0] as HTMLElement | undefined;
-      this.enterTarget = path.find((el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute('data-enter-target'));
       const isTextField = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
       const isSlider = path.some((el) => el instanceof HTMLElement && el.localName === 'z-slider');
       const isNumberInput = path.some((el) => el instanceof HTMLElement && el.localName === 'z-number-input');
@@ -132,9 +126,7 @@ export class MaddieRoot extends LitElement {
     });
     this.addEventListener('focusin', (event) => {
       const path = event.composedPath();
-      // Focus moved on to something else (Tab, a field): Enter belongs to that now.
       if (path[0] === this) return;
-      this.enterTarget = undefined;
       for (const popover of this.openPopovers) {
         if (popover.isOpen && !path.includes(popover)) popover.isOpen = false;
       }
@@ -154,16 +146,6 @@ export class MaddieRoot extends LitElement {
       if (!popover.isConnected || popover.isOpen === false) this.openPopovers.delete(popover);
     }
     return this.openPopovers.size > 0;
-  }
-
-  /** Enter after clicking an Enter target: run that control's own Enter. */
-  private routeEnter(e: KeyboardEvent, target: HTMLElement | undefined) {
-    const control = this.enterTarget;
-    const isPlainEnter = e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
-    if (!isPlainEnter || target !== this || !control?.isConnected) return false;
-    const forwarded = new KeyboardEvent('keydown', { key: 'Enter', code: e.code, cancelable: true });
-    control.dispatchEvent(forwarded);
-    return forwarded.defaultPrevented;
   }
 
   // ── Data ──────────────────────────────────────────────────────────
@@ -428,11 +410,6 @@ export class MaddieRoot extends LitElement {
     // An open popover closes itself on Escape (Zest listens on the document), so let it through.
     if (e.key === 'Escape' && this.hasOpenPopover()) return;
     const handledEditorKey = this.handleTrackTab(e, target) || this.handleVelocityEntry(e);
-    if (!handledEditorKey && this.routeEnter(e, target)) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
     // Keep native activation for focused buttons.
     const isButtonActivation = !handledEditorKey && tag === 'BUTTON' && (e.key === 'Enter' || e.key === ' ');
     if (isButtonActivation) return;

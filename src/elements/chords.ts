@@ -4,7 +4,7 @@ import { live } from 'lit/directives/live.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import {
   analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, dedupeChords, DISABLED_VOICINGS, offeredVoicings,
-  formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey, snapTick,
+  formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
 import { formatKeyName } from '../core';
@@ -14,7 +14,6 @@ import { partStyles } from './controls';
 import { icons } from './icons';
 import { patternRhythm } from './pattern-picker';
 import { themeRegion, tokens } from './tokens';
-import { confirmPlainChordPlacement } from './zest';
 import './pattern-picker';
 
 type ProjectChordT = {
@@ -541,26 +540,6 @@ export class MaddieChords extends MaddieElement {
     this.crafting = { id, chord };
   }
 
-  /** Enter on a tile: place it at the playhead marker on the active track. */
-  private async placeAtPlayhead(chord: Chord) {
-    const ed = this.ed;
-    if (!ed) return;
-    const draft = this.tryDraft(chord);
-    if (!draft) return;
-    const isMidiTrack = !ed.chordRegions;
-    const isConfirmed = isMidiTrack ? await confirmPlainChordPlacement(this) : true;
-    if (!isConfirmed) return;
-    const at = ed.transport.marker ?? ed.view.cursor;
-    const snapped = ed.view.snap ? snapTick(at, ed.commands.gridTicks(at), ed.meta.timeSignature, 'floor') : Math.round(at);
-    try {
-      const isPlaced = ed.chordTrack.placeDraft(draft, Math.max(0, snapped));
-      if (isPlaced) ed.chordTrack.auditionPitches([draft.region]);
-      if (!isPlaced) this.engine?.toast('There’s already a chord at the playhead.');
-    } catch (error) {
-      this.engine?.toast((error as Error).message, 'error');
-    }
-  }
-
   /** Mouse down: pick the chord and hear it until mouse up. Move 4px: it becomes a drag. */
   private startDrag(event: PointerEvent, id: string, chord: Chord) {
     const engine = this.engine;
@@ -632,15 +611,6 @@ export class MaddieChords extends MaddieElement {
     source.addEventListener('lostpointercapture', cancel);
     window.addEventListener('keydown', escape, true);
     window.addEventListener('blur', cancel);
-  }
-
-  private onTileKey(event: KeyboardEvent, id: string, chord: Chord) {
-    const isEnter = event.key === 'Enter';
-    if (!isEnter) return;
-    event.preventDefault();
-    event.stopPropagation();
-    this.pickChord(id, chord);
-    void this.placeAtPlayhead(chord);
   }
 
   // ── Project tab ────────────────────────────────────────────────
@@ -787,10 +757,10 @@ export class MaddieChords extends MaddieElement {
     const isPlaying = this.playingId === id;
     const classes = ['tile', isPlaying ? 'isPlaying' : '', isBorrowed ? 'isBorrowed' : ''].join(' ');
     const label = isBorrowed ? `${chord.name}, ${chord.type.name}, borrowed from outside the key` : `${chord.name}, ${chord.type.name}`;
-    return html`<button type="button" class=${classes} ?disabled=${!this.scaled} aria-pressed=${isPicked} data-enter-target
+    return html`<button type="button" class=${classes} ?disabled=${!this.scaled} aria-pressed=${isPicked}
       aria-label=${label} title=${noteNames(chord)}
       @pointerdown=${(event: PointerEvent) => this.startDrag(event, id, chord)}
-      @keydown=${(event: KeyboardEvent) => this.onTileKey(event, id, chord)}>
+      @click=${(event: MouseEvent) => { if (event.detail === 0) this.pickChord(id, chord); }}>
       ${isBorrowed ? html`<span class="borrowed-mark" aria-hidden="true">${borrowedIcon}</span>` : nothing}
       ${isPlaying ? waveMark : nothing}
       <span class="tile-name">${chord.name}</span>
@@ -928,10 +898,9 @@ export class MaddieChords extends MaddieElement {
     const setOctave = (octave: number) => this.changeShape({ chordOctave: octave });
     const setInversion = (value: number) => this.changeShape({ chordInversion: value });
 
-    const hero = crafting ? html`<button type="button" class=${isPlaying ? 'hero isPlaying' : 'hero'} data-enter-target
-        aria-label=${`${crafting.chord.name}, ${crafting.chord.type.name}. Hold to hear, drag to place, Enter to place at the playhead.`}
-        @pointerdown=${(event: PointerEvent) => this.startDrag(event, 'craft', crafting.chord)}
-        @keydown=${(event: KeyboardEvent) => this.onTileKey(event, crafting.id, crafting.chord)}>
+    const hero = crafting ? html`<button type="button" class=${isPlaying ? 'hero isPlaying' : 'hero'}
+        aria-label=${`${crafting.chord.name}, ${crafting.chord.type.name}. Hold to hear, drag to place.`}
+        @pointerdown=${(event: PointerEvent) => this.startDrag(event, 'craft', crafting.chord)}>
         <span class="hero-title"><span class="hero-name">${crafting.chord.name}</span><span class="hero-kind">${crafting.chord.type.name}</span></span>
         <span class="hero-side"><span class="hero-notes">${noteNames(crafting.chord)}</span>
           <span class="hero-hint">${isPlaying ? waveMark : nothing}Hold to hear · drag to place</span></span>

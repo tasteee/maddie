@@ -77,7 +77,7 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 * ⭐ **1,024 Patterns** with 16-step rhythm strip previews, category filters, *"In this project"* list, and persistent favorites
 * Live non-destructive pattern staging during playback (`Space` in Pattern Picker)
 * Pre-placement chord crafting card (Octave `1–6`, Inversion, 11 Voicings, Pattern, Speed `½×`/`1×`/`2×`)
-* Hold/mouse-down chord preview & keyboard insert at playhead (`Enter`)
+* Hold/mouse-down chord preview & drag to place
 * Drop chord onto existing block to replace, onto seam to insert/shift, or auto-fit smaller gaps
 * Drop chord onto standard MIDI track as plain notes (with confirmation dialog)
 * Rearrange & resize chord blocks like standard MIDI notes
