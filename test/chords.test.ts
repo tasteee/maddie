@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHORD_TYPES, chordFitsKey, chordsInKey, invert, parseKey, pitchClass, scaleMask, voiceChord } from '../src/core';
+import { CHORD_TYPES, chordFitsKey, chordsInKey, dedupeChords, invert, parseKey, pitchClass, scaleMask, voiceChord } from '../src/core';
 
 const type = (id: string) => CHORD_TYPES.find((t) => t.id === id)!;
 
@@ -44,5 +44,36 @@ describe('chords', () => {
     expect(voiceChord(0, [0, 4, 7], 60)).toEqual([60, 64, 67]);
     expect(voiceChord(0, [0, 4, 7], 66)).toEqual([60, 64, 67]);
     expect(voiceChord(0, [0, 4, 7], 67)).toEqual([72, 76, 79]);
+  });
+});
+
+describe('chord catalog dedupe', () => {
+  it('keeps one chord per root and set of notes, in Maddie spelling', async () => {
+    const { scaled } = await import('@tasteee/scaled');
+    const key = parseKey('E harmonic minor')!;
+    const own = chordsInKey(key).flatMap((g) => g.chords.filter((c) => c.type.family === 'omit'));
+    const fromScaled = scaled.getScaleChords({ key: 'E', scale: 'Harmonic Minor scale' }).map((c) => ({
+      root: c.rootPitch,
+      name: c.symbol,
+      type: { id: c.chordType, symbol: c.symbol, name: c.chordType, intervals: c.intervals, family: 'omit' as const },
+    }));
+    const merged = dedupeChords([...fromScaled, ...own]);
+    const keys = merged.map((c) => `${c.root}:${[...c.type.intervals].sort((a, b) => a - b)}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const names = merged.map((c) => ('name' in c ? c.name : ''));
+    expect(names).toContain('Em(add9)(no5)');
+    expect(names).not.toContain('Emin(no5) add 9');
+    expect(merged.length).toBeLessThan(fromScaled.length + own.length);
+  });
+
+  it('keeps the first of two unknown spellings and leaves different chords alone', () => {
+    const t = (id: string, intervals: number[]) => ({ id, symbol: id, name: id, intervals, family: 'triad' as const });
+    const out = dedupeChords([
+      { root: 0, type: t('a', [0, 4, 7]) },
+      { root: 0, type: t('b', [0, 7, 4]) },
+      { root: 2, type: t('c', [0, 4, 7]) },
+      { root: 0, type: t('d', [0, 4, 14]) },
+    ]);
+    expect(out.map((c) => c.type.id)).toEqual(['a', 'c', 'd']);
   });
 });

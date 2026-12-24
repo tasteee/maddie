@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import {
-  analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, DISABLED_VOICINGS, offeredVoicings,
+  analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, dedupeChords, DISABLED_VOICINGS, offeredVoicings,
   formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey, snapTick,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
@@ -422,12 +422,12 @@ export class MaddieChords extends MaddieElement {
         const rank = (chord: Chord) => (chord.type.family === 'triad' ? 0 : chord.type.family === 'omit' ? 2 : 1);
         group.chords.sort((a, b) => rank(a) - rank(b) || a.type.intervals.length - b.type.intervals.length);
         const seen = new Set<string>();
-        group.chords = group.chords.filter((chord) => {
+        group.chords = dedupeChords(group.chords.filter((chord) => {
           const symbol = toSymbol(chord.name);
           const isDuplicate = seen.has(symbol);
           seen.add(symbol);
           return !isDuplicate;
-        });
+        }));
       }
     }
     this.catalog = { key, scaled: this.scaled, groups };
