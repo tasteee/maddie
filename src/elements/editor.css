@@ -182,7 +182,6 @@ maddie-velocity-lane {
   grid-template-rows: 30px var(--_ruler-height) minmax(0, 1fr) var(--_lane-head-height) 0;
 }
 :host([lane-collapsed]) maddie-velocity-lane,
-:host([lane-collapsed]) maddie-velocity-controls,
 :host([lane-collapsed]) .label {
   display: none;
 }
