@@ -4,6 +4,7 @@ import { createEditor, fromMidiVelocity, parseKey, pitchRangeChords, type Editor
 import { Engine } from '../engine/engine';
 import { OutputRouter, type SoundChoice } from '../engine/output-router';
 import { defaultKeymap, HeldShortcuts, type Keymap } from '../engine/keymap';
+import { deleteTrackFromKey, isTrackDeleteKey } from '../engine/track-delete';
 import { ContextRequestEvent, editorContext, ROOT_READY } from './context';
 import { computerKeyDown, computerKeyUp, releaseAll } from '../engine/computer-keyboard';
 import { pickMidiFile } from './midi-io';
@@ -81,6 +82,12 @@ export class MaddieRoot extends LitElement {
   private velocityEntry?: { text: string; timer?: number; trackId: string; selection: Editor['selection'] };
   /** Zest popovers open inside the editor. Escape closes them before it deselects. */
   private openPopovers = new Set<HTMLElement & { isOpen?: boolean }>();
+  /**
+   * The track whose header was clicked last. Clicks hand DOM focus to the editor so Space keeps working,
+   * so this stands in for "the track header has focus": Delete or Backspace then removes that track.
+   * Any other click, a note selection, or focus moving elsewhere clears it.
+   */
+  private focusedTrackHeaderId?: string;
 
   constructor() {
     super();
@@ -124,9 +131,15 @@ export class MaddieRoot extends LitElement {
         if (!active || active === document.body) this.focus({ preventScroll: true });
       });
     });
+    // Capture, so the header is known before its own handler makes the track active.
+    this.addEventListener('pointerdown', (event) => {
+      const header = event.composedPath().find((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains('track-name'));
+      this.focusedTrackHeaderId = header?.dataset.trackId;
+    }, true);
     this.addEventListener('focusin', (event) => {
       const path = event.composedPath();
       if (path[0] === this) return;
+      this.focusedTrackHeaderId = undefined;
       for (const popover of this.openPopovers) {
         if (popover.isOpen && !path.includes(popover)) popover.isOpen = false;
       }
@@ -273,6 +286,8 @@ export class MaddieRoot extends LitElement {
     });
     ed.on('selection', (e) => {
       this.clearVelocityEntry();
+      // Selecting notes hands Delete back to the notes.
+      if (e.ids.size > 0) this.focusedTrackHeaderId = undefined;
       fire('maddie-selectionchange', { ids: [...e.ids] });
     });
     ed.on('view', (e) => fire('maddie-viewchange', { view: e.view }));
@@ -353,6 +368,24 @@ export class MaddieRoot extends LitElement {
     return true;
   }
 
+  /** Delete or Backspace right after clicking a track header removes that track (undo brings it back). */
+  private handleTrackDelete(event: KeyboardEvent) {
+    const trackId = this.focusedTrackHeaderId;
+    if (!trackId || !isTrackDeleteKey(event)) return false;
+    const ed = this.editor;
+    // Switched tracks another way since the click, or the track is already gone: Delete is for notes again.
+    const isStillFocused = trackId === ed.activeTrackId && ed.trackIds.includes(trackId);
+    if (!isStillFocused || ed.selection.size > 0) {
+      this.focusedTrackHeaderId = undefined;
+      return false;
+    }
+    if (event.repeat) return true;
+    this.clearShortcutState();
+    // One press removes one track. Click the next header to delete it too.
+    if (deleteTrackFromKey(ed, trackId)) this.focusedTrackHeaderId = undefined;
+    return true;
+  }
+
   private handleVelocityEntry(event: KeyboardEvent) {
     const ed = this.editor;
     const pending = this.velocityEntry;
@@ -409,7 +442,7 @@ export class MaddieRoot extends LitElement {
     if (!e.metaKey && !e.ctrlKey && path.some((el) => el instanceof HTMLElement && OWN_KEYS.has(el.localName))) return;
     // An open popover closes itself on Escape (Zest listens on the document), so let it through.
     if (e.key === 'Escape' && this.hasOpenPopover()) return;
-    const handledEditorKey = this.handleTrackTab(e, target) || this.handleVelocityEntry(e);
+    const handledEditorKey = this.handleTrackDelete(e) || this.handleTrackTab(e, target) || this.handleVelocityEntry(e);
     // Keep native activation for focused buttons.
     const isButtonActivation = !handledEditorKey && tag === 'BUTTON' && (e.key === 'Enter' || e.key === ' ');
     if (isButtonActivation) return;

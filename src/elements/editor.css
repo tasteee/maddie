@@ -83,7 +83,7 @@ maddie-empty-hint {
   min-height: 0;
   margin-block-end: var(--_zoom-bar-size);
 }
-/* While playing on a silent track: a bold badge, top-center of the roll. */
+/* On a silent track: a badge, top-center of the roll (see silent-badge.ts for when it shows). */
 maddie-silent-badge {
   grid-area: roll;
   align-self: start;

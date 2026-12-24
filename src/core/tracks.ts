@@ -32,18 +32,20 @@ export const pickNewTrackName = (tracks: readonly TrackMetaT[]): string => {
 };
 
 /**
- * Ids of the tracks that play. A track plays when it is not muted
- * and, if any track is soloed, when it is soloed too.
+ * Ids of the tracks that play. When any track is soloed, exactly the soloed tracks play,
+ * even a soloed track that is also muted: solo wins over mute. With no solo, every unmuted track plays.
  */
 export const getAudibleTrackIds = (tracks: readonly TrackMetaT[]): Set<string> => {
   const hasSolo = tracks.some((track) => track.solo);
   const audibleTracks = tracks.filter((track) => {
-    if (track.muted) return false;
-    if (!hasSolo) return true;
-    return !!track.solo;
+    if (hasSolo) return !!track.solo;
+    return !track.muted;
   });
   return new Set(audibleTracks.map((track) => track.id));
 };
+
+/** Is this track soloed and muted at once? Its solo wins, so the mute has no effect for now. */
+export const isMuteOverriddenBySolo = (track: TrackMetaT): boolean => !!track.solo && !!track.muted;
 
 /** Why a track is silent: muted itself, or left out by a solo on other tracks. Null when it plays. */
 export type TrackSilenceT = { kind: 'muted' } | { kind: 'solo'; soloedNames: string[] };
@@ -51,12 +53,23 @@ export type TrackSilenceT = { kind: 'muted' } | { kind: 'solo'; soloedNames: str
 export const getTrackSilence = (tracks: readonly TrackMetaT[], trackId: string): TrackSilenceT | null => {
   const track = tracks.find((item) => item.id === trackId);
   if (!track) return null;
+  // A soloed track always plays, muted or not.
+  if (track.solo) return null;
   if (track.muted) return { kind: 'muted' };
   const soloedTracks = tracks.filter((item) => item.solo);
-  const isLeftOutBySolo = soloedTracks.length > 0 && !track.solo;
+  const isLeftOutBySolo = soloedTracks.length > 0;
   if (!isLeftOutBySolo) return null;
   const soloedNames = soloedTracks.map((item) => getTrackName(item, tracks.indexOf(item)));
   return { kind: 'solo', soloedNames };
+};
+
+/** A short line for the silence badge: "This track is muted", "Bass is soloed", "3 other tracks are soloed". */
+export const describeTrackSilence = (silence: TrackSilenceT): string => {
+  if (silence.kind === 'muted') return 'This track is muted';
+  const names = silence.soloedNames;
+  if (names.length === 1) return `${names[0]} is soloed`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are soloed`;
+  return `${names.length} other tracks are soloed`;
 };
 
 /** Are two routes the same destination? Two missing routes are the same (both follow the default). */

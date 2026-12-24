@@ -277,7 +277,7 @@ export class Transport {
         }
       }
 
-      // Every track that plays: not muted, and soloed if anything is soloed.
+      // Every track that plays: soloed if anything is soloed (solo wins over mute), otherwise not muted.
       for (const entry of this.editor.notesStartingAudible(fromTick, toTick)) {
         const note = entry.note;
         if (note.muted) continue;

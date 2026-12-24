@@ -117,7 +117,8 @@ interface Track {
 ```
 
 - Multi-track from day one. The editor edits one track (`activeTrackId`); the others draw as **ghost notes** (read-only) in their own colors, and all of them play.
-- A track plays when it is not `muted` and, if any track is `solo`, when it is soloed too.
+- When any track is `solo`, exactly the soloed tracks play, even a soloed track that is also `muted` (solo wins over mute; the M button dims while it waits). With no solo, every track that is not `muted` plays.
+- `Delete`/`Backspace` right after clicking a track header (or with the header's tab focused) removes that track as one undo step; the track that takes its place becomes active. The last track stays.
 - Track edits (`addTrack`, `removeTrack`, `renameTrack`, `setTrackColor`, `setTrackMuted`, `setTrackSolo`) are undoable commands. `setActiveTrack` is not: like the selection, it is a view of the song. Changing the active track clears the selection.
 - `editor.notes()` and the `.notes` property on `<maddie-root>` mean the active track, so single-track code keeps working. Use `notesAllTracks(from, to)` to read every track.
 - Out of scope for now: per-track instrument or MIDI channel routing, cross-track selection, dragging notes between tracks, reordering tracks.
@@ -811,6 +812,6 @@ Status as of v0.0.1: ✅ done · 🟡 partial · ⬜ not started
 | Play marker | **Set from the ruler only**, on the nearest line the grid actually draws. Clicks in the grid select and deselect, never move the marker. Selecting a chord doesn't move it either: clicking already plays the chord, and Play selection plays from it. |
 | Selected notes | While anything is selected, other notes fade toward the grid; selected notes keep full color and get a ring in the text color. |
 | Shape previews | Changing octave, inversion or voicing (crafting card or chord bar) plays the plain chord for 0.5s, without the pattern. Holding the card, or a pattern in the picker, plays the pattern. |
-| Silent track while playing | A bold badge, top-center of the roll: red when the track is muted, amber when a solo elsewhere leaves it out (naming the soloed tracks). Only while playing. |
+| Silent track | A badge, top-center of the roll. Amber when a solo elsewhere leaves the active track out, naming the soloed tracks: always shown, soft while stopped and bold while playing. Red when the track is muted: only while playing. |
 | Grid follows zoom | **Optional** (Follow zoom in the grid menu, grid `auto`). Lines get finer as you zoom in and snapping uses the lines you see. Picking a division turns it off. |
 | Zoom controls | A flush L in the roll's bottom-right corner: row height up the right edge, time zoom along the bottom, Fit where they meet. Flat, part of the frame. |
