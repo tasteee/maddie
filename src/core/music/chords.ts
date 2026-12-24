@@ -237,6 +237,43 @@ export function dedupeChords<T extends Pick<Chord, 'root' | 'type'>>(chords: rea
 
 export const chordName = (root: number, type: ChordType) => `${pitchClassName(root)}${type.symbol}`;
 
+/**
+ * Puts a chord suffix from the chord library into Maddie's own spelling, so the panel never
+ * mixes styles (#71): `maj add 9` → `add9`, `m add 9 11` → `m(add9)(11)`, `m7 b9` → `m7♭9`,
+ * `5 #11` → `5♯11`, `7(sus4)` → `7sus4`, `6 9` → `6/9`, `min` → `m`.
+ */
+export function normalizeChordSuffix(raw: string): string {
+  let s = raw.trim().replace(/^min(?![a-z])/, 'm');
+  s = s.replace(/(^|[^\d])6 9(?!\d)/, '$16/9');
+  s = s.replace(/^maj(?![0-9a-z])/, '');
+  s = s.replace(/\badd (\d+)/g, 'add$1');
+  s = s.replace(/^m\s*add(\d+)/, 'm(add$1)');
+  s = s.replace(/b(\d+)/g, '♭$1').replace(/#(\d+)/g, '♯$1');
+  s = s.replace(/\((sus[24])\)/g, '$1');
+  s = s.replace(/\s(\d+)/g, '($1)');
+  return s.replace(/\s+/g, '');
+}
+
+/** A plain-words subtitle for a normalized suffix with no name of its own: `m11(♭9)` → `Minor 11 flat 9`. */
+export function describeChordSuffix(suffix: string): string {
+  if (!suffix) return 'Major';
+  const words = suffix
+    .replace(/^m(?!aj)/, 'Minor ')
+    .replace(/maj/g, ' major ')
+    .replace(/dim/g, ' diminished ')
+    .replace(/aug/g, ' augmented ')
+    .replace(/sus/g, ' sus')
+    .replace(/add/g, ' add ')
+    .replace(/no(\d)/g, ' no $1')
+    .replace(/♭/g, ' flat ')
+    .replace(/♯/g, ' sharp ')
+    .replace(/[()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+
 /** Pitch classes in a key. No key = all twelve. */
 function keyClasses(key: Key | null): Set<number> {
   if (!key) return new Set(Array.from({ length: 12 }, (_, i) => i));

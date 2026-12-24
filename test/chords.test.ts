@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHORD_TYPES, chordFitsKey, chordsInKey, dedupeChords, invert, parseKey, pitchClass, scaleMask, voiceChord } from '../src/core';
+import { CHORD_TYPES, describeChordSuffix, normalizeChordSuffix, chordFitsKey, chordsInKey, dedupeChords, invert, parseKey, pitchClass, scaleMask, voiceChord } from '../src/core';
 
 const type = (id: string) => CHORD_TYPES.find((t) => t.id === id)!;
 
@@ -75,5 +75,43 @@ describe('chord catalog dedupe', () => {
       { root: 0, type: t('d', [0, 4, 14]) },
     ]);
     expect(out.map((c) => c.type.id)).toEqual(['a', 'c', 'd']);
+  });
+});
+
+describe('chord library spelling (#71)', () => {
+  it.each([
+    ['maj add 9', 'add9'],
+    ['m add 9', 'm(add9)'],
+    ['m add 9 11', 'm(add9)(11)'],
+    ['min(no5)', 'm(no5)'],
+    ['maj(no5)', '(no5)'],
+    ['m7 b9', 'm7♭9'],
+    ['m b9', 'm♭9'],
+    ['5 #11', '5♯11'],
+    ['maj7 #11', 'maj7♯11'],
+    ['maj(b5)', '(♭5)'],
+    ['7(sus4)', '7sus4'],
+    ['7(sus4) b9', '7sus4♭9'],
+    ['6(sus2 b5)', '6(sus2♭5)'],
+    ['maj7 13', 'maj7(13)'],
+    ['6 9', '6/9'],
+    ['m6 9', 'm6/9'],
+    ['dim b9 11', 'dim♭9(11)'],
+    ['m11(b9)', 'm11(♭9)'],
+    ['maj7', 'maj7'],
+  ])('%s → %s', (raw, expected) => {
+    expect(normalizeChordSuffix(raw)).toBe(expected);
+  });
+
+  it('never leaves spaces, b or # behind', () => {
+    for (const raw of ['maj add 9 11', 'm7 11 13', 'dim #9', '5 maj7 #11', 'min11(b5 b9) b13']) {
+      expect(normalizeChordSuffix(raw)).not.toMatch(/[\sb#]/);
+    }
+  });
+
+  it('describes a suffix in plain words', () => {
+    expect(describeChordSuffix('m11(♭9)')).toBe('Minor 11 flat 9');
+    expect(describeChordSuffix('dim♭9')).toBe('Diminished flat 9');
+    expect(describeChordSuffix('')).toBe('Major');
   });
 });
