@@ -441,7 +441,7 @@ describe('transport', () => {
     const ed = createEditor({ audioContext: audioContext as unknown as AudioContext });
     ed.transport.setMetronome({ enabled: false });
     try {
-      const [note] = ed.commands.add([{ pitch: 60, start: 0, duration: PPQ * 16, velocity: 0.8 }]);
+      ed.commands.add([{ pitch: 60, start: 0, duration: PPQ * 16, velocity: 0.8 }]);
       ed.select([note.id]);
       ed.commands.copy();
       ed.setInsertMarker(PPQ);
@@ -697,7 +697,7 @@ describe('held keyboard shortcuts', () => {
   it('leaves Follow and Loop unchanged for bare F and L and keeps the loop-selection command', async () => {
     const { actions, handleKey, modKeyLabel } = await import('../src/engine/keymap');
     const ed = createEditor();
-    const [note] = ed.commands.add([{ pitch: 60, start: 240, duration: 480, velocity: 0.8 }]);
+    ed.commands.add([{ pitch: 60, start: 240, duration: 480, velocity: 0.8 }]);
     ed.select([note.id]);
 
     expect(handleKey(ed, keyEvent('f'))).toBe(false);
@@ -884,13 +884,24 @@ describe('output router', () => {
   });
 });
 
+describe('fresh project defaults', () => {
+  it('starts quiet: new notes at velocity 70, main volume 70%, metronome 50%', () => {
+    const ed = createEditor();
+    expect(toMidiVelocity(ed.view.noteVelocity)).toBe(70);
+    expect(ed.volume).toEqual({ level: 0.7, muted: false });
+    expect(ed.transport.metronome.volume).toBe(0.5);
+    ed.commands.add([{ pitch: 60, start: 0, duration: PPQ, velocity: ed.view.noteVelocity }]);
+    expect(toMidiVelocity(ed.notes().find((n) => n.pitch === 60)!.velocity)).toBe(70);
+  });
+});
+
 describe('metronome', () => {
-  it('is on at 70% by default and reports each click', async () => {
+  it('is on at 50% by default and reports each click', async () => {
     const { vi } = await import('vitest');
     vi.useFakeTimers();
     const ctx = { currentTime: 1, state: 'running', outputLatency: 0, resume: async () => {} } as unknown as AudioContext;
     const ed = createEditor({ audioContext: ctx, output: { noteOn: () => {}, noteOff: () => {}, allNotesOff: () => {}, click: () => {} } });
-    expect(ed.transport.metronome).toEqual({ enabled: true, volume: 0.7 });
+    expect(ed.transport.metronome).toEqual({ enabled: true, volume: 0.5 });
     const clicks: boolean[] = [];
     ed.transport.onClick((e) => clicks.push(e.accent));
     await ed.transport.play();

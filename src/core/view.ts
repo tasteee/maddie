@@ -131,7 +131,8 @@ export const DEFAULT_VIEW: ViewState = {
   scaleHighlight: true,
   follow: false,
   noteLength: null,
-  noteVelocity: 0.8,
+  /** New notes start at MIDI velocity 70, leaving room for accents above. */
+  noteVelocity: 70 / 127,
   cursor: 0,
   noteColor: 'pitch',
   computerKeyboard: false,
