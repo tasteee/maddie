@@ -2,7 +2,7 @@ import { ChordTrackCommands, type ChordTrackEdit } from './chord-track';
 import { Commands } from './commands';
 import { Emitter } from './emitter';
 import { History } from './history';
-import { buildRowMap, type RowMap } from './music/rowmap';
+import { buildRowMap, type FoldMode, type RowMap } from './music/rowmap';
 import { ticksToSeconds } from './music/timeline';
 import { NoteIndex } from './notes';
 import type { Output, OutputResolverT } from './output';
@@ -208,6 +208,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.emit('selection', { ids: this._selection });
     this.emitTracks();
     this.emitHistory();
+    this.settleFold();
   }
 
   get trackIds() {
@@ -278,6 +279,24 @@ export class Editor extends Emitter<EditorEvents> {
     return false;
   }
 
+  /**
+   * Can this fold mode be turned on now? Folding to notes needs notes to fold to:
+   * Track Notes needs a note on the active track, Project Notes a note anywhere, Key a key.
+   * Without them the fold would show every row, then collapse the moment the first note lands.
+   */
+  canFold(fold: FoldMode): boolean {
+    if (fold === 'scale') return Boolean(this._meta.key);
+    if (fold === 'track') return this.usedPitches(this.activeTrackId).size > 0;
+    if (fold === 'used') return this.usedPitches().size > 0;
+    return true;
+  }
+
+  /** A fold to notes turns itself off once there are no notes left to fold to. */
+  private settleFold() {
+    const { fold } = this._view;
+    if ((fold === 'track' || fold === 'used') && !this.canFold(fold)) this.setView({ fold: 'none' }, { animate: true });
+  }
+
   /** Make a track the one being edited. Clears the selection, which belongs to one track. Not an undo step. */
   setActiveTrack(trackId: string) {
     if (!this.tracks.has(trackId)) throw new Error(`[maddie] Unknown track "${trackId}"`);
@@ -288,6 +307,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.select(this.sections.contentSelection?.get(trackId) ?? [], 'replace', true);
     this.invalidate();
     this.emitTracks();
+    this.settleFold();
   }
 
   private index(track = this.activeTrackId): NoteIndex {
@@ -430,6 +450,8 @@ export class Editor extends Emitter<EditorEvents> {
   setView(partial: Partial<ViewState>, { animate = false } = {}) {
     const prev = this._view;
     const next = { ...prev, ...partial };
+    // Folding to notes with none to fold to is refused, so the first note can't collapse the view.
+    if ((next.fold === 'track' || next.fold === 'used') && next.fold !== prev.fold && !this.canFold(next.fold)) next.fold = prev.fold;
     next.pxPerTick = Math.min(ZOOM_LIMITS.pxPerTick[1], Math.max(ZOOM_LIMITS.pxPerTick[0], next.pxPerTick));
     next.rowHeight = Math.min(ZOOM_LIMITS.rowHeight[1], Math.max(ZOOM_LIMITS.rowHeight[0], next.rowHeight));
     next.scrollTick = Math.max(minScrollTick(next.pxPerTick), next.scrollTick);
@@ -560,6 +582,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.sections.prune();
     this.emit('change', { patches, origin, label: 'Remote' });
     this.emitTracksIfChanged(patches, hasNewActiveTrack);
+    this.settleFold();
   }
 
   undo() {
@@ -575,6 +598,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.emit('selection', { ids: this._selection });
     this.emitTracksIfChanged(patches, hasNewActiveTrack);
     this.emitHistory();
+    this.settleFold();
   }
 
   redo() {
@@ -589,6 +613,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.emit('selection', { ids: this._selection });
     this.emitTracksIfChanged(entry.patches, hasNewActiveTrack);
     this.emitHistory();
+    this.settleFold();
   }
 
   // ── Sound ─────────────────────────────────────────────────────────
@@ -958,6 +983,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.emit('change', { patches: tx.patches, origin: tx.origin, label: tx.label, gestureId: tx.gestureId });
     this.emitTracksIfChanged(tx.patches, hasNewActiveTrack);
     this.emitHistory();
+    this.settleFold();
   }
 
   private pruneSelection() {

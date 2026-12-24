@@ -13,6 +13,14 @@ export function clampScrollRow(editor: Editor, row: number, rowHeight = editor.v
 }
 
 /**
+ * Time zoom for a vertical drag on the ruler, as in Ableton Live:
+ * dragging down (positive dy) zooms in, dragging up zooms out.
+ */
+export function rulerZoomFactor(dy: number) {
+  return Math.exp(dy * 0.02);
+}
+
+/**
  * Shared wheel / trackpad handling.
  * - wheel / two-finger: scroll
  * - shift+wheel: horizontal scroll

@@ -255,7 +255,11 @@ export const actions: Record<string, Action> = {
     Engine.for(e).toast(`Grid Feel · ${feel.label}`);
   },
   cycleFold: (e) => {
-    const choices = e.key ? FOLD_CHOICES : FOLD_CHOICES.filter(({ value }) => value !== 'scale');
+    const choices = FOLD_CHOICES.filter(({ value }) => value === e.view.fold || e.canFold(value));
+    if (choices.length === 1 && e.view.fold === 'none') {
+      Engine.for(e).toast('Fold · Add notes first');
+      return;
+    }
     const fold = nextChoice(choices, e.view.fold);
     e.setView({ fold: fold.value }, { animate: true });
     Engine.for(e).toast(`Fold · ${fold.label}`);

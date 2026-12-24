@@ -127,8 +127,19 @@ z-button.grid-value {
 .grid-chip z-toggle-button { --z-toggle-button-radius: var(--radius-md) 0 0 var(--radius-md); }
 .switch-copy { display: grid; gap: var(--space-0-5); }
 .switch-row z-switch { flex: none; }
-.fold { color: var(--accent); }
-.fold[is-pressed] { --on-accent: var(--accent); }
+/* Folded reads at a glance: accent icon on a tinted button, plus a dot in the compact corner button. Unfolded stays quiet. */
+.fold[is-pressed] { --on-accent: var(--accent); color: var(--accent); }
+.fold-trigger { position: relative; display: inline-flex; }
+.fold-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+}
 .switch-copy .shortcut-label,
 .fold-option .shortcut-label { color: var(--_text-muted); }
 .mnemonic {

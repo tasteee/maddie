@@ -3,7 +3,7 @@ import { customElement } from 'lit/decorators.js';
 import { barsInRange, beatLength, resolveGrid, snapTick, timeSigAt, ZOOM_LIMITS, type Editor } from '../core';
 import type { Engine } from '../engine/engine';
 import { clamp } from '../engine/ease';
-import { crisp, handleWheel } from '../engine/interact';
+import { crisp, handleWheel, rulerZoomFactor } from '../engine/interact';
 import { withAlpha } from '../engine/theme';
 import { CanvasElement } from './canvas-element';
 import { nearestVisibleLine, roundRect } from './paint';
@@ -16,6 +16,7 @@ const LOOP_HANDLE = 6;
 /**
  * Bars and beats. Click to set the insert marker, Shift-click to jump playback,
  * drag to draw a loop, click the loop bar to toggle it.
+ * Drag down to zoom in, up to zoom out (as in Ableton).
  */
 @customElement('maddie-ruler')
 export class MaddieRuler extends CanvasElement {
@@ -26,7 +27,7 @@ export class MaddieRuler extends CanvasElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.title = 'Click to set the insert marker. Shift-click to jump playback. Drag horizontally to draw a loop or vertically to zoom.';
+    this.title = 'Click to set the insert marker. Shift-click to jump playback. Drag horizontally to draw a loop. Drag down to zoom in, up to zoom out.';
     this.addEventListener('pointerdown', this.onDown);
     this.addEventListener('pointermove', this.onHover);
     this.addEventListener('wheel', this.onWheel, { passive: false });
@@ -92,7 +93,8 @@ export class MaddieRuler extends CanvasElement {
         this.style.cursor = gesture === 'zoom' ? 'ns-resize' : 'ew-resize';
       }
       if (gesture === 'zoom') {
-        const pxPerTick = clamp(view.pxPerTick * Math.exp(-dy * 0.02), ...ZOOM_LIMITS.pxPerTick);
+        // Like Ableton: drag down zooms in, drag up zooms out.
+        const pxPerTick = clamp(view.pxPerTick * rulerZoomFactor(dy), ...ZOOM_LIMITS.pxPerTick);
         ed.setView({ pxPerTick, scrollTick: anchor - point.x / pxPerTick });
         return;
       }

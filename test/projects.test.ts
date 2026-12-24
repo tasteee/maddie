@@ -76,6 +76,7 @@ describe('Maddie projects', () => {
     editor.transport.setMetronome({ volume: 0 });
     await Promise.resolve();
     expect(projects.current.settings?.metronomeVolume).toBe(0);
+    editor.commands.add([{ pitch: 60, start: 0, duration: 240, velocity: 0.8 }]); // folding to notes needs notes
     editor.setView({ fold: 'used' });
     await Promise.resolve();
     expect(projects.current.settings?.fold).toBe('used');
@@ -109,6 +110,7 @@ describe('Maddie projects', () => {
     const editor = createEditor();
     const projects = new Projects(editor, storage);
     const first = projects.activeId;
+    editor.commands.add([{ pitch: 60, start: 0, duration: 240, velocity: 0.8 }], { select: false }); // so Track Notes can fold
     const view = {
       ...DEFAULT_VIEW,
       pxPerTick: 0.12, rowHeight: 18, scrollTick: 123.5, scrollRow: 4.5, cursor: 240,
