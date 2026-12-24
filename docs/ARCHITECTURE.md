@@ -630,15 +630,15 @@ Notes are colored by **pitch**, so you can match a note to its velocity stem at 
 
 Chrome is Zest's: neutral ramps plus the dominant accent for state that is on. Pitch color on the notes shares that purple → pink range, so notes and controls read as one system.
 
-### Selection bar (`<maddie-inspector>`)
+### Notes bar (`<maddie-velocity-controls>`) and selection summary (`<maddie-inspector>`)
 
-Batch edits for the selection live in a fixed bar under the velocity lane, never in a popover over the notes.
+Batch edits for the selection live in the Notes bar, the velocity lane's header row, never in a popover over the notes. It stays when the lane is folded.
 
-- Always visible, fixed height: no layout shift, no covering what you're dragging.
-- Empty selection → controls dim in place (muscle memory stays valid).
-- Contents: count + pitch range · velocity (one number sets every selected note; a low–high pair refits them, like `65–127`) · quantize and humanize (popovers: grid + strength, timing % of grid + velocity %) · transpose (±1 follows scale lock, ±12) · length (×½ / ×2, keeps spacing) · legato / mute / duplicate / delete.
-- Values are `<z-number-input>` fields and `<z-slider>`s: type, or use the arrow keys.
-- Standalone element: put it in a sidebar instead by slotting your own layout.
+- Shows only while something is selected. Left to right: velocity (one number when the selection shares a velocity; a low–high range like `65–127` when it doesn't, which refits them) with Humanize and Ramp · Quantize and Strum · Transpose (±1 follows scale lock, ±12) and Length (×½ / ×2, keeps spacing), which tuck into a More menu on a narrow bar · legato / mute / duplicate / delete at the far right.
+- A range stays a range while you edit it, even once both ends match, so the bar doesn't jump; a new selection starts fresh.
+- Menus are compact: a title, one line on what the tool does, the fields, Apply. Humanize can keep notes from moving before the grid line at or before the first note.
+- Chord tracks show chord velocity and its shaping (Humanize, Ramp, Accent, Reset) instead.
+- `<maddie-inspector>` under the editor is the selection summary: count, pitch range, and the velocity new notes get. No instructions when nothing is selected.
 
 ## 8. Motion design
 

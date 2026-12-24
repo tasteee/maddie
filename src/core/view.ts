@@ -99,6 +99,8 @@ export interface ViewState {
   quantizeStrength: number;
   humanizeTiming: number;
   humanizeVelocity: number;
+  /** Humanize never moves a note before the grid line at or before the selection's first note. */
+  humanizeKeepStart: boolean;
   /** Velocity ramp across the selection: first and last note, 0–100. */
   rampFrom: number;
   rampTo: number;
@@ -159,6 +161,7 @@ export const DEFAULT_VIEW: ViewState = {
   quantizeStrength: 100,
   humanizeTiming: 20,
   humanizeVelocity: 10,
+  humanizeKeepStart: true,
   rampFrom: 30,
   rampTo: 100,
   strumDirection: 'down',

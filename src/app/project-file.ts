@@ -80,6 +80,7 @@ const viewValidators = {
   quantizeStrength: numberIn(0, 100),
   humanizeTiming: numberIn(0, 100),
   humanizeVelocity: numberIn(0, 50),
+  humanizeKeepStart: boolean,
   rampFrom: numberIn(0, 100),
   rampTo: numberIn(0, 100),
   strumDirection: oneOf('down', 'up'),
