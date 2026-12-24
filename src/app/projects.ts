@@ -145,9 +145,17 @@ export class Projects {
     this.emitEvent({ type: 'create', id });
   }
 
-  importProject(file: MaddieProject, id = createId()) {
-    this.switchTo(id, file);
+  /**
+   * Adds the file as a new project and opens it. When another project already has its name,
+   * the copy gets a numbered name like "Glass Teeth (2)" so the two can be told apart.
+   * Returns the name the project was saved under.
+   */
+  importProject(file: MaddieProject, id = createId()): string {
+    const others = this.entries.filter((entry) => entry.id !== id).map((entry) => entry.file.name);
+    const name = uniqueProjectName(file.name, others);
+    this.switchTo(id, name === file.name ? file : { ...file, name });
     this.emitEvent({ type: 'import', id });
+    return name;
   }
 
   open(id: string) {

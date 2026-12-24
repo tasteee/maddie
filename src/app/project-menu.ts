@@ -11,7 +11,8 @@ import { allowClicksThroughClosingPopover, showEditorToast } from '../elements/z
 import { describeSaveResult } from '../elements/save-file';
 import type { CloudSync, ConflictChoice } from './cloud-sync';
 import { uniqueProjectName, type ProjectConflict } from './cloud-reconcile';
-import { downloadProject, parseProject, projectFilename } from './project-file';
+import { downloadProject, projectFilename } from './project-file';
+import { importedProjectsMessage, importProjectFiles } from './import-projects';
 import {
   folderPermission, listFolderProjects, loadProjectFolder, openFolderProject, projectFolderPicker,
   rememberProjectFolder, saveFolderProject, type ProjectFolder,
@@ -179,16 +180,14 @@ export class MaddieProjectMenu extends LitElement {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.maddie,application/json';
+    input.multiple = true;
     input.addEventListener('change', async () => {
-      const file = input.files?.[0];
-      if (!file || !this.projects) return;
-      try {
-        const project = parseProject(await file.text());
-        this.projects.importProject(project);
-        showEditorToast('Opened ' + project.name);
-      } catch (error) {
-        showEditorToast((error as Error).message);
-      }
+      const files = [...input.files ?? []];
+      const { projects } = this;
+      if (!files.length || !projects) return;
+      const { opened, errors } = await importProjectFiles(projects, files);
+      const message = importedProjectsMessage(opened, errors);
+      if (message) showEditorToast(message);
     }, { once: true });
     input.click();
   };
@@ -284,10 +283,10 @@ export class MaddieProjectMenu extends LitElement {
     if (!folder || !projects) return;
     void this.folderAction(`Couldn't open ${filename}.`, async () => {
       const project = await openFolderProject(folder, filename);
-      projects.importProject(project);
+      const name = projects.importProject(project);
       this.folderSources.set(projects.activeId, filename);
       this.close();
-      showEditorToast('Opened ' + project.name);
+      showEditorToast('Opened ' + name);
     });
   };
 
