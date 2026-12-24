@@ -6,12 +6,14 @@ import { formatKeyName, exportFilename } from '../core';
 import type { Editor } from '../core';
 import { icons } from '../elements/icons';
 import { pickMidiFile, requestMidiExport } from '../elements/midi-io';
+import { OutputRouter } from '../engine/output-router';
 import { tokens } from '../elements/tokens';
 import { allowClicksThroughClosingPopover, showEditorToast } from '../elements/zest';
 import { describeSaveResult } from '../elements/save-file';
 import type { CloudSync, ConflictChoice } from './cloud-sync';
 import { uniqueProjectName, type ProjectConflict } from './cloud-reconcile';
-import { downloadProject, parseProject, projectFilename } from './project-file';
+import { downloadProject, projectFilename } from './project-file';
+import { importedProjectsMessage, importProjectFiles } from './import-projects';
 import {
   folderPermission, listFolderProjects, loadProjectFolder, openFolderProject, projectFolderPicker,
   rememberProjectFolder, saveFolderProject, type ProjectFolder,
@@ -179,16 +181,14 @@ export class MaddieProjectMenu extends LitElement {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.maddie,application/json';
+    input.multiple = true;
     input.addEventListener('change', async () => {
-      const file = input.files?.[0];
-      if (!file || !this.projects) return;
-      try {
-        const project = parseProject(await file.text());
-        this.projects.importProject(project);
-        showEditorToast('Opened ' + project.name);
-      } catch (error) {
-        showEditorToast((error as Error).message);
-      }
+      const files = [...input.files ?? []];
+      const { projects } = this;
+      if (!files.length || !projects) return;
+      const { opened, errors } = await importProjectFiles(projects, files);
+      const message = importedProjectsMessage(opened, errors);
+      if (message) showEditorToast(message);
     }, { once: true });
     input.click();
   };
@@ -284,10 +284,10 @@ export class MaddieProjectMenu extends LitElement {
     if (!folder || !projects) return;
     void this.folderAction(`Couldn't open ${filename}.`, async () => {
       const project = await openFolderProject(folder, filename);
-      projects.importProject(project);
+      const name = projects.importProject(project);
       this.folderSources.set(projects.activeId, filename);
       this.close();
-      showEditorToast('Opened ' + project.name);
+      showEditorToast('Opened ' + name);
     });
   };
 
@@ -597,7 +597,7 @@ export class MaddieProjectMenu extends LitElement {
         () => showEditorToast("Couldn't export the project."),
       );
     });
-    const exportMidi = action(() => { void requestMidiExport(ed.doc, exportFilename(ed.doc), this, undefined, true); });
+    const exportMidi = action(() => { void requestMidiExport(ed.doc, exportFilename(ed.doc), this, { defaultSoundId: OutputRouter.for(ed).source }, true); });
 
     return html`<div class="name-field">
       <z-input size="sm" aria-label="Project name" .value=${live(name)} @input=${setDraft}

@@ -45,7 +45,7 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 * Zoom to fit active track notes
 * Middle-mouse 2D canvas panning
 * Grid snapping, grid density, triplet/dotted modes, & Auto grid division
-* Temporary grid snap bypass (`Alt+drag`)
+* Temporary grid snap bypass (hold `Alt` once a drag is under way, or `Alt+drag` to resize or from empty space)
 * Piano roll fold to **Scale**, **Project Notes**, or **Track Notes**
 * Double-click note creation (inherits last length/velocity) & double-click deletion
 * Marquee box selection with live pitch-sweep audition
@@ -62,6 +62,8 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 * Mute / unmute individual notes (`0` or inspector button)
 * Per-note velocity editor with freehand velocity painting
 * Right-click vertical drag on notes to adjust velocity
+* Ableton-style velocity: `Alt/⌥+drag` a note up or down to change its velocity, `Alt/⌥+click` a note to use its velocity for new notes; the inspector shows the velocity new notes get
+* Velocity lane: pressing a stem selects and plays its note, releasing a drag plays the new velocity, and the up/down cursor shows only over stems
 * Direct numeric velocity entry (`80` or range `50-70`) & keyboard nudge (`Alt+↑`/`↓`)
 * Velocity ramp tool (linear crescendo/decrescendo or chord pitch ramp)
 * Quantize controls: strength slider (`0–100%`), independent target grid, and quick quantize (`Q`)
@@ -110,7 +112,7 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 * Export / import `.maddie` project files (full project state)
 * Local project folder integration (File System Access API: link/browse/save `.maddie` files directly to disk)
 * MIDI import, drag-and-drop import, & multi-file batch import (appends tracks)
-* MIDI export (full project & individual track; excludes muted notes/chords, ignores track Mute/Solo)
+* MIDI export (full project & individual track; excludes muted notes/chords, ignores track Mute/Solo). Each track gets its own channel (channel 10 is left for drums) and a General MIDI program for its sound, sections become markers, and the key is kept exactly (plus a key signature DAWs can read), so songs land cleanly in Ableton and other DAWs and come back into Maddie with their sections and key
 * Hardware MIDI input selector (`All devices` or specific port)
 * QWERTY keyboard input (`Octave 0–7`, set in the Input menu) usable simultaneously with hardware MIDI
 * *Play in key* input scale lock (toggled inside Input popover when Computer keyboard is on)

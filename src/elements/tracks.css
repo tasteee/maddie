@@ -7,9 +7,20 @@
   font-size: var(--font-size-sm);
 }
 
+.tabs-frame {
+  --_edge-size: 36px;
+  --_edge-fade: var(--maddie-tracks-fade, var(--surface-default));
+  position: relative;
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+}
 .tabs {
   display: flex;
+  align-self: stretch;
   align-items: center;
+  flex: 1;
   min-width: 0;
   gap: 6px;
   padding-inline-start: var(--track-list-inset, 0px);
@@ -19,6 +30,53 @@
   scrollbar-width: none;
   overscroll-behavior-inline: contain;
 }
+/* Keyboard moves and scrollIntoView keep the active tab clear of the fades. */
+.tabs-frame[data-overflow] .tabs { scroll-padding-inline: var(--_edge-size); }
+
+/* Edge fades: shown on each side that has more to scroll; a click reveals the next tab that way. */
+.edge {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  inline-size: var(--_edge-size);
+  padding: 0;
+  color: var(--text-secondary);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--motion-fast), visibility 0s linear var(--motion-fast);
+}
+.edge[data-visible] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--motion-fast);
+}
+.edge-start {
+  inset-inline-start: 0;
+  justify-content: flex-start;
+  padding-inline-start: 2px;
+  background: linear-gradient(to right, var(--_edge-fade) 45%, transparent);
+}
+.edge-end {
+  inset-inline-end: 0;
+  justify-content: flex-end;
+  padding-inline-end: 2px;
+  background: linear-gradient(to left, var(--_edge-fade) 45%, transparent);
+}
+.edge-caret {
+  display: grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: var(--radius-sm);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.edge-start .edge-caret { transform: rotate(90deg); }
+.edge-end .edge-caret { transform: rotate(-90deg); }
+.edge:hover .edge-caret { background: var(--hover-wash, var(--surface-subtle)); color: var(--text-primary); }
 
 .tab-slot { display: flex; flex: none; border-radius: var(--radius-md); }
 z-sortable { flex: none; align-items: center; gap: 6px; min-width: max-content; }

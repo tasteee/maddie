@@ -6,7 +6,7 @@ import {
   pitchName, pitchRangeChords, rampChords, toMidiVelocity, type ChordAccentT, type ChordRegion, type Editor,
 } from '../core';
 import type { Engine } from '../engine/engine';
-import { modKeyLabel } from '../engine/keymap';
+import { altKeyLabel, modKeyLabel } from '../engine/keymap';
 import { MaddieElement } from './base';
 import { dividerStyles, partStyles } from './controls';
 import { icons } from './icons';
@@ -314,6 +314,17 @@ export class MaddieInspector extends SelectionControls {
       editor.on('view', () => this.requestUpdate()), () => editor.stopChord());
   }
 
+  /** The velocity new notes get, so a remembered default is never a surprise. */
+  private renderNewNoteVelocity(ed: Editor) {
+    const tip = `Velocity for new notes. ${altKeyLabel}-click a note to use its velocity, or ${altKeyLabel}-drag a note to change it.`;
+    const velocity = toMidiVelocity(ed.view.noteVelocity);
+    return html`<z-tooltip content=${tip} placement="top"
+      ><z-badge class="new-velocity" size="sm" aria-label=${`New notes velocity ${velocity}`}
+        >New notes · ${velocity}</z-badge
+      ></z-tooltip
+    >`;
+  }
+
   private quantize() {
     const ed = this.ed;
     if (!ed) return;
@@ -359,6 +370,7 @@ export class MaddieInspector extends SelectionControls {
     const notes = this.notes;
     if (!notes.length) return html`<div class="summary" role="status">
       <z-text size="sm" color="muted">${ed.notes().length ? 'Select notes to edit' : 'Double-click the grid to add a note'}</z-text>
+      ${this.renderNewNoteVelocity(ed)}
     </div>`;
 
     const pitches = notes.map((n) => n.pitch);
@@ -372,6 +384,7 @@ export class MaddieInspector extends SelectionControls {
       <div class="summary" role="status" aria-live="polite">
         <span class="count">${notes.length} ${notes.length === 1 ? 'note' : 'notes'}</span>
         <z-badge class="range" size="sm">${lo === hi ? pitchName(lo) : `${pitchName(lo)}–${pitchName(hi)}`}</z-badge>
+        ${this.renderNewNoteVelocity(ed)}
       </div>
 
 

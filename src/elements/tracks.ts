@@ -13,6 +13,7 @@ import { MaddieElement } from './base';
 import { icons } from './icons';
 import { requestMidiExport } from './midi-io';
 import { tokens } from './tokens';
+import { getRevealScroll, getScrollEdges, getWheelScroll, type ScrollDirectionT } from './tab-scroll';
 import { renderTrackOutput } from './track-outputs';
 import trackStyles from './tracks.css?raw';
 import { sizeEditorMenu } from './zest';
@@ -113,7 +114,11 @@ const renderTrackActions = (isLast: boolean, isChord: boolean) => {
 export class MaddieTracks extends MaddieElement {
   static styles = [tokens, unsafeCSS(trackStyles)];
 
-  @state() private hasOverflow = false;
+  @state() private canScrollStart = false;
+  @state() private canScrollEnd = false;
+  private scrollTarget?: number;
+  private observedStrip?: Element;
+  private stripResize = new ResizeObserver(() => this.updateOverflow());
   private lastActiveId?: string;
   private sortPosition?: { tab: Element; next: ChildNode | null; newIndex?: number };
   private gainGestures = new WeakMap<HTMLInputElement, string>();
@@ -124,15 +129,93 @@ export class MaddieTracks extends MaddieElement {
     const resize = new ResizeObserver(this.updateOverflow);
     resize.observe(this);
     this.track(() => resize.disconnect());
+    this.track(() => {
+      this.stripResize.disconnect();
+      this.observedStrip = undefined;
+    });
+  }
+
+  private get hasOverflow() {
+    return this.canScrollStart || this.canScrollEnd;
+  }
+
+  private get tabStrip() {
+    return this.renderRoot.querySelector<HTMLElement>('.tabs');
   }
 
   private updateOverflow = () => {
-    const tabs = this.renderRoot.querySelector('.tabs');
+    const tabs = this.tabStrip;
     if (!tabs) return;
-    this.hasOverflow = tabs.clientWidth < tabs.scrollWidth;
+    const edges = getScrollEdges(tabs.scrollLeft, tabs.clientWidth, tabs.scrollWidth);
+    this.canScrollStart = edges.canScrollStart;
+    this.canScrollEnd = edges.canScrollEnd;
   };
 
+  // Renames and new tracks change the strip's width without resizing this element.
+  private observeStrip() {
+    const strip = this.renderRoot.querySelector('z-sortable');
+    if (!strip || strip === this.observedStrip) return;
+    this.stripResize.disconnect();
+    this.stripResize.observe(strip);
+    this.observedStrip = strip;
+  }
+
+  private onTabsScroll = () => {
+    const tabs = this.tabStrip;
+    const isAtTarget = tabs && this.scrollTarget !== undefined && Math.abs(tabs.scrollLeft - this.scrollTarget) < 1;
+    if (isAtTarget) this.scrollTarget = undefined;
+    this.updateOverflow();
+  };
+
+  private onTabsScrollEnd = () => {
+    this.scrollTarget = undefined;
+    this.updateOverflow();
+  };
+
+  // A vertical mouse wheel scrolls the tabs sideways while they overflow.
+  private onTabsWheel = (event: WheelEvent) => {
+    const tabs = event.currentTarget as HTMLElement;
+    const delta = getWheelScroll(event, tabs.scrollLeft, tabs.clientWidth, tabs.scrollWidth);
+    if (delta === 0) return;
+    event.preventDefault();
+    this.scrollTarget = undefined;
+    tabs.scrollLeft += delta;
+  };
+
+  // Each caret click brings the next hidden or cut-off tab on that side fully into view.
+  private revealNext(direction: ScrollDirectionT) {
+    const tabs = this.tabStrip;
+    if (!tabs) return;
+    const bounds = tabs.getBoundingClientRect();
+    const spans = Array.from(tabs.querySelectorAll('.tab-slot')).map((slot) => {
+      const rect = slot.getBoundingClientRect();
+      const start = rect.left - bounds.left + tabs.scrollLeft;
+      return { start, end: start + rect.width };
+    });
+    const edge = this.renderRoot.querySelector<HTMLElement>('.edge');
+    const edgeSize = edge?.offsetWidth ?? 0;
+    // Plan from where a smooth scroll is heading, so quick clicks each move one more tab.
+    const scrollLeft = this.scrollTarget ?? tabs.scrollLeft;
+    const target = getRevealScroll({
+      scrollLeft, clientWidth: tabs.clientWidth, scrollWidth: tabs.scrollWidth, edgeSize, tabs: spans, direction,
+    });
+    if (Math.abs(target - tabs.scrollLeft) < 1) return;
+    this.scrollTarget = target;
+    const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    tabs.scrollTo({ left: target, behavior: isReduced ? 'auto' : 'smooth' });
+  }
+
+  private renderEdge(direction: ScrollDirectionT, isVisible: boolean) {
+    const label = direction === 'start' ? 'Show earlier tracks' : 'Show more tracks';
+    const reveal = () => this.revealNext(direction);
+    return html`<button type="button" class="edge edge-${direction}" ?data-visible=${isVisible} tabindex="-1"
+      aria-label=${label} title=${label} aria-hidden=${!isVisible} @click=${reveal}>
+      <span class="edge-caret" aria-hidden="true">${icons.chevron}</span>
+    </button>`;
+  }
+
   protected updated() {
+    this.observeStrip();
     this.updateOverflow();
     const activeId = this.ed?.activeTrackId;
     const didChange = activeId !== this.lastActiveId;
@@ -311,7 +394,7 @@ export class MaddieTracks extends MaddieElement {
       }
       if (action === 'export') {
         const stem = name.replace(/\.midi?$/i, '').replace(/[<>:"/\\|?*]/g, '_').replace(/[. ]+$/, '') || 'Track';
-        requestMidiExport(ed.doc, stem + '.mid', this, { tracks: [track.id] });
+        requestMidiExport(ed.doc, stem + '.mid', this, { tracks: [track.id], defaultSoundId: OutputRouter.for(ed).source });
       }
     };
 
@@ -415,8 +498,14 @@ export class MaddieTracks extends MaddieElement {
     const guardOptions = { handleEvent: this.guardSortPointer, capture: true };
     const sortable = html`<z-sortable is-horizontal handle=".track"
       @pointerdown=${guardOptions} @start=${this.startSort} @sort=${this.sortTracks} @end=${this.endSort}>${tracks}</z-sortable>`;
-    return html`<div class="tabs" role="tablist" aria-label="Tracks" @keydown=${this.moveTab}>
-      ${sortable}
+    const wheelOptions = { handleEvent: this.onTabsWheel, passive: false };
+    const scrollOptions = { handleEvent: this.onTabsScroll, passive: true };
+    return html`<div class="tabs-frame" ?data-overflow=${this.hasOverflow}>
+      <div class="tabs" role="tablist" aria-label="Tracks" @keydown=${this.moveTab} @wheel=${wheelOptions} @scroll=${scrollOptions} @scrollend=${this.onTabsScrollEnd}>
+        ${sortable}
+      </div>
+      ${this.renderEdge('start', this.canScrollStart)}
+      ${this.renderEdge('end', this.canScrollEnd)}
     </div>
     <div class="add-track" ?data-overflow=${this.hasOverflow}>
       <z-menu ${ref(sizeEditorMenu)} align="start" @select=${addTrack}>
