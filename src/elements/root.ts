@@ -8,6 +8,7 @@ import { ContextRequestEvent, editorContext, ROOT_READY } from './context';
 import { computerKeyDown, computerKeyUp, releaseAll } from '../engine/computer-keyboard';
 import { pickMidiFile } from './midi-io';
 import { tokens } from './tokens';
+import { hideTooltipsOnPress } from './zest';
 
 /** Zest elements that handle their own keyboard input: the editor's shortcuts stay out of the way. */
 const OWN_KEYS = new Set(['z-select', 'z-number-input', 'z-input', 'z-slider', 'z-range', 'z-range-handle', 'z-switch', 'z-popover', 'z-badge', 'z-menu', 'z-context-menu', 'z-toggle-button-group']);
@@ -88,6 +89,7 @@ export class MaddieRoot extends LitElement {
 
   constructor() {
     super();
+    hideTooltipsOnPress(this);
     this.addEventListener('context-request', (e: Event) => {
       const req = e as ContextRequestEvent;
       if (req.context !== editorContext) return;

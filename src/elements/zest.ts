@@ -78,6 +78,23 @@ export const sizeEditorMenu = (element?: Element) => connectShadow(element, (roo
   update();
 });
 
+type TooltipT = HTMLElement & { isDisabled?: boolean };
+
+/**
+ * Zest 1.1.1 tooltips stay up after their control is clicked. Hide the tooltip on press and
+ * keep it hidden until the pointer leaves, so the next hover shows it again.
+ */
+export const hideTooltipsOnPress = (host: HTMLElement) => {
+  host.addEventListener('pointerdown', (event) => {
+    const tooltip = event.composedPath().find((el): el is TooltipT => el instanceof HTMLElement && el.localName === 'z-tooltip');
+    if (!tooltip || tooltip.isDisabled) return;
+    // The tooltip closes (and drops a pending open) on its own pointerleave handler.
+    tooltip.dispatchEvent(new PointerEvent('pointerleave'));
+    tooltip.isDisabled = true;
+    tooltip.addEventListener('pointerleave', () => { tooltip.isDisabled = false; }, { once: true });
+  }, true);
+};
+
 // Zest 1.1.1 renders a dismiss button without a part or option.
 export const styleEditorToast = (element?: Element) => connectShadow(element, (root, host) => {
   const update = () => {
