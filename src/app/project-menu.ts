@@ -8,6 +8,7 @@ import { icons } from '../elements/icons';
 import { pickMidiFile, requestMidiExport } from '../elements/midi-io';
 import { tokens } from '../elements/tokens';
 import { allowClicksThroughClosingPopover, showEditorToast } from '../elements/zest';
+import { describeSaveResult } from '../elements/save-file';
 import type { CloudSync, ConflictChoice } from './cloud-sync';
 import { uniqueProjectName, type ProjectConflict } from './cloud-reconcile';
 import { downloadProject, parseProject, projectFilename } from './project-file';
@@ -582,7 +583,13 @@ export class MaddieProjectMenu extends LitElement {
     const importProject = action(this.pickProject);
     const importMidi = action(() => pickMidiFile(ed, this));
     const exportProject = action(() => {
-      void downloadProject(projects.snapshot()).catch(() => showEditorToast("Couldn't export the project."));
+      void downloadProject(projects.snapshot()).then(
+        (result) => {
+          const message = describeSaveResult(result);
+          if (message) showEditorToast(message);
+        },
+        () => showEditorToast("Couldn't export the project."),
+      );
     });
     const exportMidi = action(() => { void requestMidiExport(ed.doc, exportFilename(ed.doc), this, undefined, true); });
 
