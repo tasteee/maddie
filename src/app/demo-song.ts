@@ -1,9 +1,10 @@
-import type { NoteInput } from '../core';
+import { createId, createTrackId, parseKey, TRACK_COLORS, type Editor, type NoteInput, type Track } from '../core';
 
 const PPQ = 960;
 const S = PPQ / 4; // one sixteenth
 
 export const DEMO_TEMPO = 124;
+export const DEMO_KEY = 'C minor';
 
 type NoteRowT = [pitch: number, start: number, length: number, velocity: number];
 
@@ -49,3 +50,28 @@ export const demoLead = (): NoteInput[] => toNotes(LEAD);
 
 /** Every track together. For tests and anything that wants the whole song as one list. */
 export const demoSong = (): NoteInput[] => [...demoChords(), ...demoBass()];
+
+/**
+ * Put the demo song in an empty project: Chords, Bass and Lead tracks at 124 BPM in C minor.
+ * The empty tracks it replaces come back with one undo. Does nothing (returns false) once the project has notes.
+ */
+export function loadDemoSong(editor: Editor): boolean {
+  if (editor.hasAnyNotes) return false;
+  const parts: [name: string, notes: NoteInput[]][] = [['Chords', demoChords()], ['Bass', demoBass()], ['Lead', demoLead()]];
+  const tracks: Track[] = parts.map(([name, notes], index) => ({
+    id: createTrackId(),
+    name,
+    color: TRACK_COLORS[index % TRACK_COLORS.length],
+    notes: notes.map((note) => ({ ...note, id: createId() })),
+  }));
+  const emptyTrackIds = editor.trackIds;
+  editor.transact('Load demo song', (tx) => {
+    // New tracks go in first: a document is never without a track.
+    for (const track of tracks) tx.addTrack(track);
+    for (const id of emptyTrackIds) tx.removeTrack(id);
+    tx.setMeta('tempo', DEMO_TEMPO);
+    tx.setMeta('key', parseKey(DEMO_KEY));
+  });
+  editor.setActiveTrack(tracks[0].id);
+  return true;
+}
