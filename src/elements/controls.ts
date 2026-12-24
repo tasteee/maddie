@@ -242,23 +242,22 @@ const renderChoices = (
   align: 'center' | 'start' = 'center',
 ) => {
   const alignStart = align === 'start' ? ref(alignItemStart) : nothing;
-  const buttons = choices.map((choice) => {
-    const isPressed = choice.value === selected;
-    const choose = (event: CustomEvent<{ pressed: boolean }>) => {
-      const didUnpress = !event.detail.pressed;
-      if (didUnpress) {
-        const item = event.currentTarget as HTMLElement & { isPressed: boolean };
-        queueMicrotask(() => { item.isPressed = true; });
-        return;
-      }
-      pick(choice.value);
-    };
+  const buttons = choices.map((choice) => html`<z-toggle-button-group-item ${alignStart} value=${choice.value}
+      ?is-disabled=${choice.isDisabled}>${choice.label}</z-toggle-button-group-item>`);
+  // The group owns which item is pressed. Pressing the current choice again would clear it,
+  // so put it back: one choice is always picked.
+  const choose = (event: CustomEvent<{ value?: string | string[] }>) => {
+    const group = event.currentTarget as HTMLElement & { value: string[] };
+    const value = event.detail.value;
+    if (typeof value !== 'string') {
+      queueMicrotask(() => { group.value = [selected]; });
+      return;
+    }
+    pick(value);
+  };
 
-    return html`<z-toggle-button-group-item ${alignStart} value=${choice.value} .isPressed=${live(isPressed)}
-      ?is-disabled=${choice.isDisabled} @press=${choose}>${choice.label}</z-toggle-button-group-item>`;
-  });
-
-  return html`<z-toggle-button-group class="choices" kind="ghost" size="sm" aria-label=${label} columns=${columns ?? nothing}>
+  return html`<z-toggle-button-group class="choices" kind="ghost" size="sm" aria-label=${label} columns=${columns ?? nothing}
+    .value=${[selected]} @change=${choose}>
     ${buttons}
   </z-toggle-button-group>`;
 };
@@ -356,7 +355,7 @@ export class MaddieGridSelect extends ShortcutMenuControl {
 
     return html`<z-button-group class="grid-chip" aria-label="Grid">
       ${toggle}
-      <z-popover ${ref(allowClicksThroughClosingPopover)} placement="bottom-end" offset="6" label="Grid"
+      <z-popover ${ref(allowClicksThroughClosingPopover)} placement="bottom-end" offset="6" aria-label="Grid"
         @keydown=${this.onMenuKey} @keyup=${this.onMenuKey} @toggle=${this.onMenuToggle}>
         <z-tooltip slot="trigger" content=${tip('Grid settings', 'G')} placement="bottom">
           <z-button class="grid-value" kind="ghost" size="sm" aria-label="Grid settings">${triggerText}${suffixBadge}${icons.chevron}</z-button>
@@ -574,7 +573,7 @@ export class MaddieFoldSelect extends ShortcutMenuControl {
     const button = html`<z-toggle-button class="fold" kind="ghost" size="sm" tone="secondary" ?is-icon=${this.compact || !isFolded}
       aria-label=${name} .isPressed=${live(isFolded)}>${icons.fold}${this.compact ? nothing : label}</z-toggle-button>`;
 
-    return html`<z-popover ${ref(allowClicksThroughClosingPopover)} placement=${this.compact ? 'bottom-start' : 'bottom-end'} offset="6" label="Fold rows"
+    return html`<z-popover ${ref(allowClicksThroughClosingPopover)} placement=${this.compact ? 'bottom-start' : 'bottom-end'} offset="6" aria-label="Fold rows"
       @keydown=${this.onMenuKey} @keyup=${this.onMenuKey} @toggle=${this.onMenuToggle}>
       <z-tooltip slot="trigger" content=${tip(name, 'F')} placement="bottom"><span class="fold-trigger">${button}${this.compact && isFolded
         ? html`<span class="fold-badge" aria-hidden="true"></span>` : nothing}</span></z-tooltip>
@@ -732,7 +731,7 @@ const switchRow = (label: string, hint: string, on: boolean, onToggle: (on: bool
 
   return html`<div class="switch-row">
     <span class="switch-copy" aria-hidden="true">${shortcut ? shortcutLabel(label) : html`<span>${label}</span>`}<span class="hint">${hint}</span></span>
-    <z-switch size="sm" tone="secondary" aria-label=${label} aria-keyshortcuts=${shortcut ?? nothing} description=${hint}
+    <z-switch size="sm" tone="secondary" aria-label=${label} aria-keyshortcuts=${shortcut ?? nothing}
       .isChecked=${live(on)} ?is-disabled=${isDisabled} @change=${change}></z-switch>
   </div>`;
 };
@@ -765,7 +764,7 @@ export class MaddieVolume extends ControlElement {
     if (!ed) return nothing;
     const { level, muted } = ed.volume;
     const silent = muted || level === 0;
-    return html`<z-popover placement="bottom-start" label="Volume">
+    return html`<z-popover placement="bottom-start" aria-label="Volume">
       <z-button slot="trigger" class="icon" kind="ghost" size="sm" aria-label="Volume">${silent ? icons.mute : icons.volume}</z-button>
       <div class="panel">
         <div class="panel-title"><z-text size="sm" weight="600">Volume</z-text><z-kbd size="xs">⇧M</z-kbd></div>

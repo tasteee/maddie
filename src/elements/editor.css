@@ -111,6 +111,19 @@ z-toaster {
   justify-content: start;
   align-items: center;
 }
+z-toaster::part(close) {
+  display: none;
+}
+/* Zest's tint gradient has no accent on neutral toasts. */
+z-toaster::part(panel) {
+  inline-size: max-content;
+  background-color: var(--surface-overlay);
+}
+/* A capture toast leads with a red recording dot. */
+z-toaster[data-capture]::part(title) {
+  padding-inline-start: var(--space-4);
+  background: radial-gradient(circle, var(--status-danger) 3px, transparent 3px) left center / 6px 6px no-repeat;
+}
 .label {
   grid-area: label;
   background: var(--_surface);

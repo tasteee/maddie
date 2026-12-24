@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@tasteee/scaled": "^0.1.0",
-    "@tasteee/zest": "1.1.1",
+    "@tasteee/zest": "2.0.0-rc.2",
     "lit": "^3.3.0"
   },
   "devDependencies": {

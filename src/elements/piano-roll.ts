@@ -153,7 +153,7 @@ export class MaddiePianoRoll extends CanvasElement {
     ];
     return html`<div class="marquee" part="marquee"></div>
       <div class="drop" part="drop" aria-hidden="true">
-        <z-badge size="md" kind="soft" tone="primary"><span slot="prefix">${icons.upload}</span>Drop MIDI files to add tracks</z-badge>
+        <z-badge size="md" kind="soft" tone="primary"><span slot="start">${icons.upload}</span>Drop MIDI files to add tracks</z-badge>
       </div>
       <z-context-menu .items=${chordMenu} @pointerdown=${stopMenuPointer} @wheel=${stopMenuPointer} @select=${this.onChordMenuSelect}>
         <span id="chord-menu-anchor"></span>

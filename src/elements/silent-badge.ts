@@ -50,7 +50,7 @@ export class MaddieSilentBadge extends MaddieElement {
     // Muted is the track's own state: danger. Left out by a solo: warning.
     const tone = silence.kind === 'muted' ? 'danger' : 'warning';
     const kind = isPlaying ? 'solid' : 'soft';
-    return html`<span role="status"><z-badge kind=${kind} tone=${tone}><span slot="prefix" class="icon">${icons.mute}</span>${message}</z-badge></span>`;
+    return html`<span role="status"><z-badge kind=${kind} tone=${tone}><span slot="start" class="icon">${icons.mute}</span>${message}</z-badge></span>`;
   }
 }
 

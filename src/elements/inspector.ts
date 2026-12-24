@@ -77,8 +77,7 @@ class SelectionControls extends MaddieElement {
 
   /** A Zest slider in whole percent. */
   protected percent(label: string, value: number, min: number, max: number, step: number, onValue: (v: number) => void) {
-    return html`<z-slider
-      label=${label}
+    return html`<z-field label=${label}><z-slider
       tone="primary"
       min=${min}
       max=${max}
@@ -87,12 +86,12 @@ class SelectionControls extends MaddieElement {
       value-suffix="%"
       .value=${live(value)}
       @input=${(e: CustomEvent<{ value: number }>) => onValue(e.detail.value)}
-    ></z-slider>`;
+    ></z-slider></z-field>`;
   }
 
   /** A trigger and a panel of settings. Apply runs the command with them. */
   protected settings(title: string, tipText: string, fields: unknown, apply: () => void) {
-    return html`<z-popover placement="top-start" label=${`${title} options`}>
+    return html`<z-popover placement="top-start" aria-label=${`${title} options`}>
       <z-button slot="trigger" kind="ghost" size="sm" aria-label=${title}>${title}${icons.chevron}</z-button>
       <div class="panel">
         <z-text class="panel-title" size="sm" weight="600">${title}</z-text>
@@ -150,7 +149,7 @@ export class MaddieVelocityControls extends SelectionControls {
     const max = this.velocityDisplay === 'midi' ? 127 : 100;
     return html`<z-number-input
       size="sm"
-      label=${label}
+      aria-label=${label}
       min="0"
       max=${max}
       step="1"
@@ -253,7 +252,7 @@ export class MaddieVelocityControls extends SelectionControls {
           'Louder hits on the chosen beats, softer elsewhere',
           html`<div class="field">
             <z-text class="field-label" size="xs" color="muted">Accent</z-text>
-            <z-select size="sm" label="Accent" .options=${CHORD_ACCENTS} .value=${live(this.chordAccent)}
+            <z-select size="sm" aria-label="Accent" .options=${CHORD_ACCENTS} .value=${live(this.chordAccent)}
               @change=${(event: CustomEvent<{ value: ChordAccentT }>) => { this.chordAccent = event.detail.value; }}></z-select>
           </div>`,
           accent,
@@ -397,7 +396,7 @@ export class MaddieInspector extends SelectionControls {
               <z-text class="field-label" size="xs" color="muted">Snap to</z-text>
               <z-select
                 size="sm"
-                label="Quantize grid"
+                aria-label="Quantize grid"
                 .options=${[
                   { value: 'current', label: `Grid (${currentGrid})` },
                   ...GRID_OPTIONS.filter((o) => o.value !== 'auto').map((o) => ({ value: o.value, label: o.label })),
@@ -416,7 +415,7 @@ export class MaddieInspector extends SelectionControls {
               <z-text class="field-label" size="xs" color="muted">Direction</z-text>
               <z-select
                 size="sm"
-                label="Strum direction"
+                aria-label="Strum direction"
                 .options=${[
                   { value: 'down', label: 'Down (low to high)' },
                   { value: 'up', label: 'Up (high to low)' },
