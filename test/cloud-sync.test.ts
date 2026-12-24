@@ -646,7 +646,6 @@ describe('CloudSync integration with Projects', () => {
     const client = new MaddieCloudClient({ apiBaseUrl: 'https://api.test', storage, fetchImpl: server.fetch });
     const sync = new CloudSync(projects, client, {
       storage,
-      debounceMs: 6000,
       generateId: () => `new-uuid-${++uuidCounter}`,
     });
 
@@ -658,13 +657,19 @@ describe('CloudSync integration with Projects', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(server.requests.filter((r) => r.method === 'PUT')).toHaveLength(0);
 
-    // Substantive note edit saves locally immediately and debounces cloud PUT by 6s.
+    // Substantive note edit saves locally immediately and debounces cloud PUT until 10s after the last edit.
     editor.commands.add([{ pitch: 64, velocity: 0.8, start: 480, duration: 480 }]);
     await Promise.resolve();
     expect(sync.getProjectSyncStatus('song-uuid').kind).toBe('syncing');
     expect(server.requests.filter((r) => r.method === 'PUT')).toHaveLength(0);
 
-    await vi.advanceTimersByTimeAsync(6000);
+    // Another edit before the 10 seconds are up starts the wait again.
+    await vi.advanceTimersByTimeAsync(9_000);
+    editor.commands.add([{ pitch: 65, velocity: 0.8, start: 960, duration: 480 }]);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(server.requests.filter((r) => r.method === 'PUT')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
     const puts = server.requests.filter((r) => r.method === 'PUT');
     expect(puts).toHaveLength(1);
     expect(puts[0]).toMatchObject({ path: '/projects/song-uuid', body: { baseRevision: 1 } });

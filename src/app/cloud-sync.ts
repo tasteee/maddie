@@ -60,7 +60,7 @@ export interface CloudSyncOptions {
   isOnline?: () => boolean;
 }
 
-const DEFAULT_DEBOUNCE_MS = 6_000;
+const DEFAULT_DEBOUNCE_MS = 10_000;
 
 function defaultGenerateId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
