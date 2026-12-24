@@ -4,9 +4,10 @@ import { live } from 'lit/directives/live.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import {
   analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, DISABLED_VOICINGS, offeredVoicings,
-  formatBBT, loadScaled, patternCatalog, formatKeyName, pitchClassName, scaledKey, snapTick,
+  formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey, snapTick,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
+import { formatKeyName } from '../core';
 import type { ChordDrag, Engine } from '../engine/engine';
 import { MaddieElement } from './base';
 import { partStyles } from './controls';
