@@ -1,3 +1,4 @@
+import { DEFAULT_VOLUME } from '../core';
 import { readProject, type MaddieProject } from './project-file';
 import type { CloudProjectFull, CloudProjectMeta, KeyValueStorage } from './maddie-cloud';
 
@@ -91,21 +92,26 @@ function stableNormalize(value: unknown): unknown {
 }
 
 /**
- * Deterministic canonical JSON of the project's substantive content.
- * Excludes `updatedAt` (timestamps vary across devices) and `name` (handled via metadata/PATCH).
+ * Deterministic canonical JSON of what the project sounds like: its notes, chords and volume.
+ * Excludes `updatedAt`, `name` (handled via metadata/PATCH), and where the user was in the project
+ * (marker, scroll, open panels, loop), which differs between devices without being an edit.
  */
-export function canonicalProjectContent(file: MaddieProject): string {
+function canonicalProjectContent(file: MaddieProject): string {
   return JSON.stringify(
     stableNormalize({
       format: file.format,
       version: file.version,
       doc: file.doc,
-      settings: file.settings ?? null,
+      volume: file.settings?.volume ?? DEFAULT_VOLUME,
     }),
   );
 }
 
 export function areProjectsContentEqual(a: MaddieProject, b: MaddieProject): boolean {
+  // A project with no saved sound plays whatever the default is, so it matches any sound.
+  const soundA = a.settings?.soundId;
+  const soundB = b.settings?.soundId;
+  if (soundA && soundB && soundA !== soundB) return false;
   return canonicalProjectContent(a) === canonicalProjectContent(b);
 }
 
@@ -289,12 +295,15 @@ export function loadCloudIndex(storage: KeyValueStorage | null): CloudIndex {
   }
 }
 
-export function saveCloudIndex(storage: KeyValueStorage | null, index: CloudIndex): void {
-  if (!storage) return;
+/** Returns false when the index is only in memory. */
+export function saveCloudIndex(storage: KeyValueStorage | null, index: CloudIndex): boolean {
+  if (!storage) return false;
   try {
     storage.setItem(CLOUD_INDEX_STORAGE_KEY, JSON.stringify(index));
+    return true;
   } catch {
     // Local project storage remains unaffected if quota is hit.
+    return false;
   }
 }
 

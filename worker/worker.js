@@ -31,7 +31,7 @@ function isAllowedOrigin(origin) {
   if (ALLOWED_ORIGINS.has(origin)) return true;
   try {
     const u = new URL(origin);
-    return u.protocol === "https:" && /^[a-z0-9-]+\.maddie\.pages\.dev$/.test(u.hostname);
+    return u.protocol === "https:" && /^[a-z0-9-]+\.tasteee-maddie\.pages\.dev$/.test(u.hostname);
   } catch {
     return false;
   }
@@ -232,14 +232,14 @@ async function handleAuthCallback(request, env) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  if (!code || !state) return json(request, { error: "Missing code or state" }, 400);
 
-  let statePayload;
+  let statePayload = null;
   try {
-    statePayload = await verifySessionToken(state, env, false);
-  } catch {
-    return json(request, { error: "Invalid or expired state" }, 400);
-  }
+    if (state) statePayload = await verifySessionToken(state, env, false);
+  } catch {}
+  // Google sends no code when the user cancels. Take them back to the app, still signed out.
+  if (!code) return Response.redirect(safeReturnTo(statePayload?.returnTo), 302);
+  if (!statePayload) return json(request, { error: "Invalid or expired state" }, 400);
   const returnTo = safeReturnTo(statePayload.returnTo);
 
   if (!env.GOOGLE_CLIENT_SECRET) {

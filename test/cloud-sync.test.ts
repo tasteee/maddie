@@ -237,6 +237,14 @@ describe('Pure reconciliation logic', () => {
     expect(areProjectsContentEqual(a, c)).toBe(false);
   });
 
+  it('ignores where the user was in the project, but not how it sounds', () => {
+    const song = makeProject('Song', [60]);
+    const volume = { level: 0.5, muted: false };
+    expect(areProjectsContentEqual(song, { ...song, settings: { marker: 960, view: { scrollTick: 40 } } })).toBe(true);
+    expect(areProjectsContentEqual(song, { ...song, settings: { volume } })).toBe(false);
+    expect(areProjectsContentEqual({ ...song, settings: { soundId: 'piano' } }, { ...song, settings: { soundId: 'gm-harp' } })).toBe(false);
+  });
+
   it('classifies cloud-only, local-only, identical same-name, and differing same-name projects', () => {
     const localOnlyFile = makeProject('Local Sketch', [60]);
     const sameIdenticalLocal = makeProject('Shared Same', [62, 66], 1000);
@@ -882,5 +890,173 @@ describe('CloudSync integration with Projects', () => {
     await syncOther.init();
     expect(syncOther.pendingUploads.map((p) => p.localId)).toContain(untitledId);
     syncOther.dispose();
+  });
+});
+
+describe('CloudSync keeps every edit', () => {
+  const ID = 'song-uuid';
+  const NOTE = { velocity: 0.8, start: 480, duration: 480 };
+  const seed = (pitches: number[], revision = 1, settings?: MaddieProject['settings']): CloudProjectFull => ({
+    id: ID, name: 'Song', revision, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z',
+    data: { ...makeProject('Song', pitches), settings },
+  });
+  const cloudPitches = (server: MockCloudServer) =>
+    (server.projects.get(ID)!.data as MaddieProject).doc.tracks[0].notes.map((note) => note.pitch).sort();
+  const openTab = (storage: KeyValueStorage, fetchImpl: typeof fetch) => {
+    const editor = createEditor();
+    const projects = new Projects(editor, storage);
+    const client = new MaddieCloudClient({ apiBaseUrl: 'https://api.test', storage, fetchImpl });
+    const sync = new CloudSync(projects, client, { storage, debounceMs: 5000 });
+    const add = async (pitch: number) => {
+      editor.commands.add([{ ...NOTE, pitch }]);
+      await Promise.resolve();
+    };
+    return { editor, projects, sync, add };
+  };
+  /** A browser that synced `Song` before, with one note (60) at revision 1. */
+  const syncedBrowser = async () => {
+    vi.useFakeTimers();
+    const storage = memoryStorage({ [SESSION_STORAGE_KEY]: 'valid-token' });
+    const server = createMockServer([seed([60])]);
+    const tab = openTab(storage, server.fetch);
+    await tab.sync.init();
+    return { storage, server, tab };
+  };
+  /** Signs out, edits, then signs in again on a fresh page. */
+  const editSignedOut = async (changeCloud: (server: MockCloudServer) => void) => {
+    const { storage, server, tab } = await syncedBrowser();
+    tab.sync.signOut();
+    await tab.add(64);
+    tab.sync.dispose();
+    changeCloud(server);
+    storage.setItem(SESSION_STORAGE_KEY, 'valid-token');
+    const next = openTab(storage, server.fetch);
+    await next.sync.init();
+    return { server, next };
+  };
+
+  it('uploads edits made while signed out', async () => {
+    const { server, next } = await editSignedOut(() => {});
+    expect(cloudPitches(server)).toEqual([60, 64]);
+    expect(next.sync.getProjectSyncStatus(ID).kind).toBe('synced');
+  });
+
+  it('asks before replacing edits made while signed out with a newer cloud copy', async () => {
+    const { next } = await editSignedOut((server) => server.projects.set(ID, seed([72], 2)));
+    expect(next.sync.conflicts.map((conflict) => conflict.localId)).toEqual([ID]);
+    expect(next.editor.notes().map((note) => note.pitch)).toEqual([60, 64]);
+  });
+
+  it('keeps edits made while signed out when the cloud copy was deleted', async () => {
+    const { next } = await editSignedOut((server) => server.projects.delete(ID));
+    expect(next.editor.notes().map((note) => note.pitch)).toEqual([60, 64]);
+    expect(next.sync.pendingUploads.map((item) => item.localId)).toEqual([ID]);
+  });
+
+  it('uploads an edit made while the page is still connecting', async () => {
+    const { storage, server, tab } = await syncedBrowser();
+    tab.sync.dispose();
+    const next = openTab(storage, server.fetch);
+    const connecting = next.sync.init();
+    await next.add(64);
+    await connecting;
+    expect(cloudPitches(server)).toEqual([60, 64]);
+  });
+
+  it('never replaces an edit made while a newer cloud copy downloads', async () => {
+    const { storage, server, tab } = await syncedBrowser();
+    tab.sync.dispose();
+    server.projects.set(ID, seed([72], 2));
+    let next!: ReturnType<typeof openTab>;
+    next = openTab(storage, (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/projects/' + ID)) await next.add(64);
+      return server.fetch(input, init);
+    }) as typeof fetch);
+    await next.sync.init();
+    expect(next.editor.notes().map((note) => note.pitch)).toEqual([60, 64]);
+    expect(next.sync.conflicts).toHaveLength(1);
+  });
+
+  it('keeps work started in the blank project while cloud projects download', async () => {
+    const storage = memoryStorage({ [SESSION_STORAGE_KEY]: 'valid-token' });
+    const server = createMockServer([seed([60])]);
+    let tab!: ReturnType<typeof openTab>;
+    tab = openTab(storage, (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/projects/' + ID)) await tab.add(64);
+      return server.fetch(input, init);
+    }) as typeof fetch);
+    const blankId = tab.projects.activeId;
+    await tab.sync.init();
+    expect(tab.projects.activeId).toBe(blankId);
+    expect(tab.editor.notes().map((note) => note.pitch)).toEqual([64]);
+    expect(tab.projects.getEntry(ID)).toBeDefined();
+    expect(tab.sync.pendingUploads.map((item) => item.localId)).toEqual([blankId]);
+  });
+
+  it('still counts an edit made during an upload as unsaved', async () => {
+    const { storage, server, tab } = await syncedBrowser();
+    tab.sync.dispose();
+    let editDuringUpload: (() => Promise<void>) | undefined;
+    const next = openTab(storage, (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') { await editDuringUpload?.(); editDuringUpload = undefined; }
+      return server.fetch(input, init);
+    }) as typeof fetch);
+    await next.sync.init();
+    editDuringUpload = () => next.add(67);
+    await next.add(64);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(cloudPitches(server)).toEqual([60, 64]);
+    expect(loadCloudIndex(storage)[ID].dirty).toBe(true);
+    expect(next.sync.getProjectSyncStatus(ID).kind).toBe('syncing');
+    // The page dies here, without its closing flush. The next visit uploads the edit.
+    next.sync.dispose();
+    await openTab(storage, server.fetch).sync.init();
+    expect(cloudPitches(server)).toEqual([60, 64, 67]);
+  });
+
+  it('does not upload when only the marker moves, and still restores it', async () => {
+    const { storage, server, tab } = await syncedBrowser();
+    tab.editor.transport.seek(960);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.requests.filter((request) => request.method === 'PUT')).toHaveLength(0);
+    expect(openTab(storage, server.fetch).editor.transport.marker).toBe(960);
+  });
+
+  it('links instead of asking when another device saved the same music', async () => {
+    const { server, tab } = await syncedBrowser();
+    const attention = vi.fn();
+    tab.sync.onAttention(attention);
+    await tab.add(64);
+    const mine = structuredClone(tab.projects.getEntry(ID)!);
+    server.projects.set(ID, { ...seed([], 2), data: { ...mine, settings: { ...mine.settings, marker: 1920 } } });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(tab.sync.conflicts).toHaveLength(0);
+    expect(attention).not.toHaveBeenCalled();
+    expect(tab.sync.getProjectSyncStatus(ID).kind).toBe('synced');
+  });
+
+  it('stops reconciling when the session expires partway through', async () => {
+    const storage = memoryStorage({ [SESSION_STORAGE_KEY]: 'valid-token' });
+    const server = createMockServer([seed([60])]);
+    const tab = openTab(storage, (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/projects/' + ID)) server.failNext = { status: 401 };
+      return server.fetch(input, init);
+    }) as typeof fetch);
+    await tab.sync.init();
+    expect(tab.sync.authState).toBe('session-expired');
+    expect(tab.sync.isReconciling).toBe(false);
+  });
+
+  it('shares sync state between tabs, so a second tab does not conflict with the first', async () => {
+    const { storage, server, tab: first } = await syncedBrowser();
+    const second = openTab(storage, server.fetch);
+    await second.sync.init();
+    await first.add(64);
+    second.projects.refreshLibrary();
+    await vi.advanceTimersByTimeAsync(5000);
+    await second.add(67);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(second.sync.conflicts).toHaveLength(0);
+    expect(cloudPitches(server)).toEqual([60, 64, 67]);
   });
 });

@@ -3,7 +3,7 @@ import { Engine } from '../engine/engine';
 import { releaseAll } from '../engine/computer-keyboard';
 import { MidiInput } from '../engine/midi-input';
 import { MIDI_SOURCE, OutputRouter } from '../engine/output-router';
-import { uniqueProjectName } from './cloud-reconcile';
+import { areProjectsContentEqual, uniqueProjectName } from './cloud-reconcile';
 import { PROJECT_VIEW_KEYS, readProject, restoreProjectView, type MaddieProject } from './project-file';
 
 export { uniqueProjectName };
@@ -33,6 +33,8 @@ export class Projects {
   private dirty = new Set<string>();
   private deleted = new Set<string>();
   private active: string;
+  /** The active project as this tab last read or wrote it. Another tab can save a newer one. */
+  private stored: MaddieProject;
   private pendingSave = false;
   private hasContentEdit = false;
   private viewportSave?: ReturnType<typeof setTimeout>;
@@ -53,14 +55,18 @@ export class Projects {
     catch { this.storageError = 'Saved projects could not be read.'; }
     for (const project of shelf?.projects ?? []) this.projects.set(project.id, project.file);
     this.active = shelf?.activeId ?? createId();
-    if (!this.projects.has(this.active)) this.projects.set(this.active, this.blank());
+    if (!this.projects.has(this.active)) {
+      this.projects.set(this.active, this.blank());
+      this.dirty.add(this.active);
+    }
+    this.stored = this.current;
     this.load(this.current);
 
     editor.on('change', this.schedule);
     editor.on('tracks', this.schedule);
     editor.on('view', ({ view, prev }) => {
       const settingsChanged = PROJECT_VIEW_KEYS.some((key) => !VIEWPORT_KEYS.has(key) && view[key] !== prev[key]);
-      if (settingsChanged) this.schedule();
+      if (settingsChanged) this.schedulePlace();
       else if (view.scrollRow !== prev.scrollRow || view.scrollTick !== prev.scrollTick ||
         view.pxPerTick !== prev.pxPerTick || view.rowHeight !== prev.rowHeight) this.scheduleViewport();
     });
@@ -68,12 +74,14 @@ export class Projects {
     let { loop, metronome, marker } = transport;
     let volume = editor.volume;
     editor.on('transport', () => {
-      const changed = loop !== transport.loop || marker !== transport.marker ||
+      const markerMoved = marker !== transport.marker;
+      const changed = loop !== transport.loop ||
         metronome.volume !== transport.metronome.volume || metronome.enabled !== transport.metronome.enabled ||
         volume.level !== editor.volume.level || volume.muted !== editor.volume.muted;
       ({ loop, metronome, marker } = transport);
       volume = editor.volume;
       if (changed) this.schedule();
+      else if (markerMoved) this.schedulePlace();
     });
     let { source, portId } = this.router;
     this.router.onChange(() => {
@@ -174,6 +182,7 @@ export class Projects {
       const next = this.entries[0];
       if (next) {
         this.active = next.id;
+        this.stored = next.file;
         this.load(next.file);
       } else {
         const freshId = createId();
@@ -181,6 +190,7 @@ export class Projects {
         this.active = freshId;
         this.projects.set(freshId, blank);
         this.dirty.add(freshId);
+        this.stored = blank;
         this.load(blank);
       }
     }
@@ -231,7 +241,11 @@ export class Projects {
       const shelf = this.readShelf();
       let changed = false;
       for (const { id, file } of shelf?.projects ?? []) {
-        if (id === this.active || this.dirty.has(id) || this.deleted.has(id) || this.projects.get(id) === file) continue;
+        if (id === this.active) {
+          changed = this.refreshActive(file) || changed;
+          continue;
+        }
+        if (this.dirty.has(id) || this.deleted.has(id) || this.projects.get(id) === file) continue;
         this.projects.set(id, file);
         changed = true;
       }
@@ -241,10 +255,68 @@ export class Projects {
     }
   };
 
+  /** Shows another tab's save of the open project, unless this tab has edits of its own to save. */
+  private refreshActive(file: MaddieProject): boolean {
+    if (file === this.stored || this.hasContentEdit || this.dirty.has(this.active)) return false;
+    const base = this.stored;
+    if (!areProjectsContentEqual(file, base)) {
+      // Swapping the notes would drop the ones being recorded. The next save merges instead.
+      if (this.editor.recorder.recording) return false;
+      this.stored = file;
+      this.adopt(file, file.name);
+      return true;
+    }
+    this.stored = file;
+    if (file.name === this.current.name) return false;
+    this.projects.set(this.active, { ...this.current, name: file.name });
+    return true;
+  }
+
+  /**
+   * Another tab saved the open project since this tab last read it. Keeps the edited side, or both
+   * when both were edited. Returns the id of the copy that holds the other tab's version, if any.
+   */
+  private mergeStored(theirs: MaddieProject): string | undefined {
+    const base = this.stored;
+    const ours = this.current;
+    const name = ours.name !== base.name ? ours.name : theirs.name;
+    this.stored = theirs;
+    if (areProjectsContentEqual(theirs, base) || areProjectsContentEqual(theirs, ours)) {
+      this.projects.set(this.active, { ...ours, name });
+      return;
+    }
+    if (areProjectsContentEqual(ours, base)) {
+      this.adopt(theirs, name);
+      return;
+    }
+    const copyId = createId();
+    const copyName = uniqueProjectName(theirs.name, [ours.name, ...this.entries.map((entry) => entry.file.name)]);
+    this.projects.set(copyId, { ...theirs, name: copyName });
+    this.dirty.add(copyId);
+    this.engine.toast('Also edited in another tab. That version is saved as “' + copyName + '”.');
+    return copyId;
+  }
+
+  /** Puts another tab's version in the editor, and leaves this tab's marker, track and scroll alone. */
+  private adopt(file: MaddieProject, name: string) {
+    const { activeTrackId, marker, fold, view } = this.snapshot().settings!;
+    this.projects.set(this.active, { ...file, name, settings: { ...file.settings, activeTrackId, marker, fold, view } });
+    this.switching = true;
+    try {
+      this.editor.capture.clear();
+      this.editor.setDoc(file.doc);
+      this.editor.transport.setLoop(file.settings?.loop ?? EMPTY_LOOP);
+      this.restoreSound(file);
+    } finally {
+      this.switching = false;
+    }
+  }
+
   save(name: string) {
     const prevName = this.current.name;
     const nextName = name.trim() || prevName;
     this.projects.set(this.active, { ...this.current, name: nextName, updatedAt: Date.now() });
+    this.dirty.add(this.active);
     const saved = this.flush();
     this.notify();
     if (nextName !== prevName) this.emitEvent({ type: 'rename', id: this.active, name: nextName });
@@ -262,22 +334,36 @@ export class Projects {
     const file = this.snapshot();
     if (wasEdited) file.updatedAt = Date.now();
     this.projects.set(this.active, file);
-    this.dirty.add(this.active);
-    this.deleted.delete(this.active);
+    // Write only what this tab changed. Its copy can be older than the one another tab saved.
+    if (wasEdited) this.dirty.add(this.active);
+    let copyId: string | undefined;
+    const emitEvents = () => {
+      if (copyId) this.emitEvent({ type: 'create', id: copyId });
+      if (hadContentEdit) this.emitEvent({ type: 'edit', id: this.active });
+    };
     try {
       const shelf = this.readShelf();
       const projects = new Map((shelf?.projects ?? []).map(({ id, file }) => [id, file]));
+      const isWritingActive = this.dirty.has(this.active);
+      const theirs = projects.get(this.active);
+      if (isWritingActive) {
+        this.deleted.delete(this.active);
+        if (theirs && theirs !== this.stored) copyId = this.mergeStored(theirs);
+      }
       for (const id of this.deleted) projects.delete(id);
       for (const id of this.dirty) {
         const entry = this.projects.get(id);
         if (entry) projects.set(id, entry);
       }
-      const next = { activeId: this.active, projects: [...projects].map(([id, file]) => ({ id, file })) };
+      // Another tab may have deleted this tab's project. Don't point the library at a missing one.
+      const activeId = projects.has(this.active) ? this.active : shelf?.activeId ?? this.active;
+      const next = { activeId, projects: [...projects].map(([id, file]) => ({ id, file })) };
       const json = JSON.stringify(next);
       if (!this.storage) throw new Error('Storage unavailable');
       if (json !== this.lastRaw) this.storage.setItem(PROJECT_STORAGE_KEY, json);
       this.lastRaw = json;
       this.lastShelf = next;
+      if (isWritingActive) this.stored = this.current;
       this.dirty.clear();
       this.deleted.clear();
       this.refreshLibrary();
@@ -285,8 +371,8 @@ export class Projects {
         this.storageError = '';
         this.notify();
       }
-      if (wasEdited) this.notify();
-      if (hadContentEdit) this.emitEvent({ type: 'edit', id: this.active });
+      if (wasEdited || copyId) this.notify();
+      emitEvents();
       return true;
     } catch {
       if (!this.storageError) {
@@ -294,7 +380,7 @@ export class Projects {
         this.engine.toast(this.storageError, 'error');
       }
       this.notify();
-      if (hadContentEdit) this.emitEvent({ type: 'edit', id: this.active });
+      emitEvents();
       return false;
     }
   };
@@ -302,6 +388,12 @@ export class Projects {
   private schedule = () => {
     if (this.switching) return;
     this.hasContentEdit = true;
+    this.schedulePlace();
+  };
+
+  /** Saves where the user is in the project (marker, panels) in this browser. It isn't an edit to sync. */
+  private schedulePlace() {
+    if (this.switching) return;
     if (this.pendingSave && this.viewportSave === undefined) return;
     clearTimeout(this.viewportSave);
     this.viewportSave = undefined;
@@ -310,7 +402,7 @@ export class Projects {
     queueMicrotask(() => {
       if (this.pendingSave && this.viewportSave === undefined) this.flush();
     });
-  };
+  }
 
   private scheduleViewport() {
     if (this.switching || this.pendingSave) return;
@@ -334,6 +426,8 @@ export class Projects {
     this.flush();
     this.active = id;
     this.projects.set(id, file);
+    this.dirty.add(id);
+    this.stored = file;
     this.load(file);
     this.flush();
     this.notify();
@@ -343,7 +437,7 @@ export class Projects {
     this.switching = true;
     try {
       const ed = this.editor;
-      const { activeTrackId, loop, marker, soundId, midiPortId, volume, metronomeEnabled, metronomeVolume } = file.settings ?? {};
+      const { activeTrackId, loop, marker, metronomeEnabled, metronomeVolume } = file.settings ?? {};
       const view = restoreProjectView(file.settings);
       view.cursor = marker ?? view.cursor;
       ed.capture.clear();
@@ -363,16 +457,22 @@ export class Projects {
       // App settings belong to the person, not the project: opening a project must not reset them.
       ed.setView({ ...view, ghostNotes: ed.view.ghostNotes });
       if (view.scrollRow === null) this.engine.centerOnNotes();
-      const sounds = this.router.sounds;
-      const source = soundId === MIDI_SOURCE || !sounds.length
-        ? soundId ?? ''
-        : (sounds.find((sound) => sound.id === soundId) ?? sounds[0]).id;
-      this.router.restoreRoute(source, midiPortId ?? null);
-      ed.setVolume(volume ?? DEFAULT_VOLUME);
+      const source = this.restoreSound(file);
       if (view.midiInput || source === MIDI_SOURCE) void this.restoreMidiAccess();
     } finally {
       this.switching = false;
     }
+  }
+
+  private restoreSound({ settings }: MaddieProject): string {
+    const { soundId, midiPortId, volume } = settings ?? {};
+    const sounds = this.router.sounds;
+    const source = soundId === MIDI_SOURCE || !sounds.length
+      ? soundId ?? ''
+      : (sounds.find((sound) => sound.id === soundId) ?? sounds[0]).id;
+    this.router.restoreRoute(source, midiPortId ?? null);
+    this.editor.setVolume(volume ?? DEFAULT_VOLUME);
+    return source;
   }
 
   private async restoreMidiAccess() {

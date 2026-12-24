@@ -1,6 +1,6 @@
 import { SESSION_STORAGE_KEY } from '../src/app/maddie-cloud';
 import { PROJECT_STORAGE_KEY } from '../src/app/projects';
-import { test, expect, type MaddiePage } from './fixtures/maddie';
+import { test, expect, MaddiePage } from './fixtures/maddie';
 import {
   DEFAULT_TEST_TOKEN,
   DEFAULT_TEST_USER,
@@ -535,4 +535,24 @@ test.describe('Cloud sign-in and project sync', () => {
     await expect(page.getByRole('tab', { name: 'Track 2' })).toBeVisible();
     expect(mockApi.requests).toHaveLength(0);
   });
+});
+
+test('Two tabs on one project show each other’s edits and keep them all', async ({ maddie, page, context }) => {
+  await maddie.goto('/');
+  const second = new MaddiePage(await context.newPage());
+  await second.goto('/');
+
+  await maddie.addMidiTrack();
+  await expect(second.page.getByRole('tab', { name: 'Track 2' })).toBeVisible();
+
+  await second.addMidiTrack();
+  await expect(page.getByRole('tab', { name: 'Track 3' })).toBeVisible();
+
+  await page.close();
+  await second.page.reload();
+  await expect(second.page.getByRole('tab', { name: 'Track 3' })).toBeVisible();
+  await second.openProjectMenu();
+  await expect(second.menuTrigger).toContainText('Untitled Project');
+  const shelf = JSON.parse((await second.readLocalStorage(PROJECT_STORAGE_KEY))!) as { projects: unknown[] };
+  expect(shelf.projects).toHaveLength(1);
 });

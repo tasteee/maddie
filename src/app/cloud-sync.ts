@@ -2,6 +2,7 @@ import {
   CloudApiError,
   CloudAuthError,
   CloudConflictError,
+  type CloudProjectFull,
   type CloudProjectMeta,
   type CloudUser,
   type KeyValueStorage,
@@ -18,6 +19,7 @@ import {
   saveDeclinedUploads,
   uniqueProjectName,
   type CloudIndex,
+  type CloudIndexEntry,
   type DeclinedUploadsMap,
   type ProjectConflict,
 } from './cloud-reconcile';
@@ -77,6 +79,8 @@ export class CloudSync {
   private readonly isOnlineFn: () => boolean;
 
   private cloudIndex: CloudIndex;
+  /** False while the index is only in memory (no storage, or storage is full). */
+  private isIndexStored: boolean;
   private declinedUploads: DeclinedUploadsMap;
   private listeners = new Set<() => void>();
   private attentionListeners = new Set<(event: CloudSyncAttentionEvent) => void>();
@@ -90,6 +94,8 @@ export class CloudSync {
   private pendingUploadIds = new Set<string>();
   private autoTrackIds = new Set<string>();
   private deletedCloudIds = new Set<string>();
+  /** Counts edits per project, so an upload can tell whether it sent the latest one. */
+  private editCounts = new Map<string, number>();
 
   private _authState: CloudAuthState = 'signed-out';
   private _user: CloudUser | null = null;
@@ -107,6 +113,7 @@ export class CloudSync {
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.generateId = options.generateId ?? defaultGenerateId;
     this.isOnlineFn = options.isOnline ?? defaultIsOnline;
+    this.isIndexStored = this.storage !== null;
     this.cloudIndex = loadCloudIndex(this.storage);
     this.declinedUploads = loadDeclinedUploads(this.storage);
     this.unsubProjects = this.projects.onProjectEvent((event) => this.handleProjectEvent(event));
@@ -156,6 +163,41 @@ export class CloudSync {
     this.clearTimers();
     this.listeners.clear();
     this.attentionListeners.clear();
+  }
+
+  /** Reads what other tabs have synced. Every change is stored at once, so nothing here is lost. */
+  refreshIndex(): void {
+    this.readIndex();
+    this.notify();
+  }
+
+  private readIndex(): CloudIndex {
+    if (this.isIndexStored) this.cloudIndex = loadCloudIndex(this.storage);
+    return this.cloudIndex;
+  }
+
+  private setIndexEntry(localId: string, entry: CloudIndexEntry | undefined): void {
+    // Tabs share the index, so change one entry in the latest copy rather than rewriting them all.
+    this.readIndex();
+    if (entry) this.cloudIndex[localId] = entry;
+    else delete this.cloudIndex[localId];
+    this.isIndexStored = saveCloudIndex(this.storage, this.cloudIndex);
+  }
+
+  private markSynced(localId: string, meta: CloudProjectMeta, dirty = false): void {
+    this.setIndexEntry(localId, {
+      id: meta.id,
+      revision: meta.revision,
+      updatedAt: meta.updatedAt,
+      ...(dirty ? { dirty: true } : {}),
+      userId: this._user?.id ?? this.cloudIndex[localId]?.userId,
+    });
+  }
+
+  private markDirty(localId: string): void {
+    this.editCounts.set(localId, (this.editCounts.get(localId) ?? 0) + 1);
+    const entry = this.readIndex()[localId];
+    if (entry && !entry.dirty) this.setIndexEntry(localId, { ...entry, dirty: true });
   }
 
   isCloudBacked(localId: string): boolean {
@@ -284,16 +326,12 @@ export class CloudSync {
         .filter((entry) => entry.id !== pristinePlaceholderId && !this.autoTrackIds.has(entry.id))
         .map((entry) => ({ localId: entry.id, file: entry.file }));
 
+      this.readIndex();
       const plan = planReconciliation(localSnapshots, cloudMetas, this.cloudIndex, me.id);
 
       // 1. In-sync projects: ensure index has userId and latest metadata.
       for (const { localId, remote } of plan.inSync) {
-        this.cloudIndex[localId] = {
-          id: remote.id,
-          revision: remote.revision,
-          updatedAt: remote.updatedAt,
-          userId: me.id,
-        };
+        this.markSynced(localId, remote);
         this.conflictMap.delete(localId);
         this.projectErrors.delete(localId);
       }
@@ -301,34 +339,30 @@ export class CloudSync {
       // 2. Rename-only updates from another device (PATCH does not bump revision).
       for (const { localId, remote } of plan.renameLocal) {
         this.projects.renameExternalProject(localId, remote.name);
-        this.cloudIndex[localId] = {
-          id: remote.id,
-          revision: remote.revision,
-          updatedAt: remote.updatedAt,
-          userId: me.id,
-        };
+        this.markSynced(localId, remote);
       }
 
       // 3. Delete propagation from another device (clean indexed projects missing from server).
       for (const { localId } of plan.deleteLocal) {
-        delete this.cloudIndex[localId];
+        this.setIndexEntry(localId, undefined);
         this.conflictMap.delete(localId);
         this.projectErrors.delete(localId);
         this.projects.deleteProject(localId, { external: true });
       }
 
       // 4. Pull newer revisions where local has no unsynced edits.
+      let addedConflicts = 0;
       for (const { localId, remote } of plan.pullUpdate) {
         try {
           const full = await this.client.getProject(remote.id);
+          // Edited while it was downloading: never replace that edit.
+          if (this.readIndex()[localId]?.dirty) {
+            if (this.linkOrConflict(localId, full, true)) addedConflicts += 1;
+            continue;
+          }
           const normalized = normalizeCloudProject(full);
           this.projects.upsertExternalProject(localId, normalized, { reloadIfActive: true });
-          this.cloudIndex[localId] = {
-            id: full.id,
-            revision: full.revision,
-            updatedAt: full.updatedAt,
-            userId: me.id,
-          };
+          this.markSynced(localId, full);
           this.conflictMap.delete(localId);
           this.projectErrors.delete(localId);
         } catch (error) {
@@ -338,49 +372,34 @@ export class CloudSync {
 
       // 5. Cloud-only projects: download and add to local storage + cloud index.
       let newestCloudId: string | null = null;
+      // The user can start working in the blank project while the cloud ones download.
+      const isPlaceholderBlank = () => {
+        const file = pristinePlaceholderId ? this.projects.getEntry(pristinePlaceholderId) : undefined;
+        return Boolean(file && isPristineBlankProject(file));
+      };
       for (const remote of plan.cloudOnly) {
         try {
           const full = await this.client.getProject(remote.id);
           const normalized = normalizeCloudProject(full);
-          const shouldActivate = Boolean(pristinePlaceholderId && !newestCloudId);
+          const shouldActivate = !newestCloudId && isPlaceholderBlank();
           this.projects.upsertExternalProject(full.id, normalized, { activate: shouldActivate });
-          this.cloudIndex[full.id] = {
-            id: full.id,
-            revision: full.revision,
-            updatedAt: full.updatedAt,
-            userId: me.id,
-          };
+          this.markSynced(full.id, full);
           if (!newestCloudId) newestCloudId = full.id;
         } catch (error) {
           if (this.handleError(error, remote.id)) return;
         }
       }
 
-      if (pristinePlaceholderId && newestCloudId) {
+      const keptPlaceholderId = isPlaceholderBlank() ? null : pristinePlaceholderId;
+      if (pristinePlaceholderId && newestCloudId && !keptPlaceholderId) {
         this.projects.deleteProject(pristinePlaceholderId, { external: true });
       }
 
       // 6. Compare same-name or dual-modified projects before touching either copy.
-      let addedConflicts = 0;
       for (const item of plan.needsCompare) {
         try {
           const full = await this.client.getProject(item.remote.id);
-          const resolution = resolveComparedProject(item.localId, item.file, full, item.fromIndex);
-          if (resolution.kind === 'identical') {
-            this.cloudIndex[item.localId] = {
-              id: resolution.remoteMeta.id,
-              revision: resolution.remoteMeta.revision,
-              updatedAt: resolution.remoteMeta.updatedAt,
-              userId: me.id,
-            };
-            if (resolution.nameChanged) {
-              this.projects.renameExternalProject(item.localId, resolution.remoteMeta.name);
-            }
-            this.conflictMap.delete(item.localId);
-          } else {
-            this.conflictMap.set(item.localId, resolution.conflict);
-            addedConflicts += 1;
-          }
+          if (this.linkOrConflict(item.localId, full, item.fromIndex)) addedConflicts += 1;
         } catch (error) {
           if (this.handleError(error, item.localId)) return;
         }
@@ -399,13 +418,12 @@ export class CloudSync {
 
       this.pendingUploadIds.clear();
       for (const item of plan.localOnly) {
-        if (item.clearStaleIndex) delete this.cloudIndex[item.localId];
+        if (item.clearStaleIndex) this.setIndexEntry(item.localId, undefined);
         if (!declinedSet.has(item.localId)) {
           this.pendingUploadIds.add(item.localId);
         }
       }
-
-      saveCloudIndex(this.storage, this.cloudIndex);
+      if (keptPlaceholderId && this.projects.getEntry(keptPlaceholderId)) this.pendingUploadIds.add(keptPlaceholderId);
 
       // 8. Push clean dirty local edits where server revision has not moved.
       for (const item of plan.pushUpdate) {
@@ -428,10 +446,29 @@ export class CloudSync {
         this.emitAttention({ type: 'pending-uploads' });
       }
     } catch (error) {
-      this._isReconciling = false;
       this.handleError(error);
+    } finally {
+      this._isReconciling = false;
       this.notify();
     }
+  }
+
+  /**
+   * Compares a project with its downloaded cloud copy. Links them when they sound the same, and
+   * otherwise asks the user. Returns true when there's a conflict.
+   */
+  private linkOrConflict(localId: string, full: CloudProjectFull, fromIndex: boolean): boolean {
+    const file = this.projects.getEntry(localId);
+    if (!file) return false;
+    const resolution = resolveComparedProject(localId, file, full, fromIndex);
+    if (resolution.kind === 'conflict') {
+      this.conflictMap.set(localId, resolution.conflict);
+      return true;
+    }
+    this.markSynced(localId, resolution.remoteMeta);
+    if (resolution.nameChanged) this.projects.renameExternalProject(localId, resolution.remoteMeta.name);
+    this.conflictMap.delete(localId);
+    return false;
   }
 
   async uploadLocalProjects(localIds?: readonly string[]): Promise<number> {
@@ -451,14 +488,13 @@ export class CloudSync {
           continue;
         }
         const cloudId = this.generateId();
-        this.cloudIndex[localId] = {
+        this.setIndexEntry(localId, {
           id: cloudId,
           revision: 0,
           updatedAt: new Date().toISOString(),
           dirty: true,
           userId: this._user.id,
-        };
-        saveCloudIndex(this.storage, this.cloudIndex);
+        });
         this.pendingUploadIds.delete(localId);
         this.autoTrackIds.delete(localId);
         this.clearDeclinedUpload(localId, this._user.id);
@@ -504,20 +540,17 @@ export class CloudSync {
     try {
       if (choice === 'keep-mine') {
         const file = this.projects.getEntry(localId) ?? conflict.localFile;
+        const editCount = this.editCounts.get(localId);
         const meta = await this.client.putProject(conflict.serverMeta.id, {
           name: file.name,
           data: file,
           baseRevision: conflict.serverMeta.revision,
         });
-        this.cloudIndex[localId] = {
-          id: meta.id,
-          revision: meta.revision,
-          updatedAt: meta.updatedAt,
-          userId: this._user.id,
-        };
-        saveCloudIndex(this.storage, this.cloudIndex);
+        const isStale = this.editCounts.get(localId) !== editCount;
+        this.markSynced(localId, meta, isStale);
         this.conflictMap.delete(localId);
         this.projectErrors.delete(localId);
+        if (isStale) this.scheduleUpload(localId);
         this.notify();
         return true;
       }
@@ -539,13 +572,7 @@ export class CloudSync {
       if (choice === 'load-cloud') {
         this.cancelTimer(localId);
         this.projects.upsertExternalProject(localId, cloudFile, { reloadIfActive: true });
-        this.cloudIndex[localId] = {
-          id: serverMeta.id,
-          revision: serverMeta.revision,
-          updatedAt: serverMeta.updatedAt,
-          userId: this._user.id,
-        };
-        saveCloudIndex(this.storage, this.cloudIndex);
+        this.markSynced(localId, serverMeta);
         this.conflictMap.delete(localId);
         this.projectErrors.delete(localId);
         this.notify();
@@ -568,20 +595,14 @@ export class CloudSync {
       // the editor does not overwrite the cloud file written to `localId`.
       this.projects.upsertExternalProject(copyId, copyFile, { activate: wasActive });
       this.projects.upsertExternalProject(localId, cloudFile, { reloadIfActive: false });
-      this.cloudIndex[localId] = {
-        id: serverMeta.id,
-        revision: serverMeta.revision,
-        updatedAt: serverMeta.updatedAt,
-        userId: this._user.id,
-      };
-      this.cloudIndex[copyId] = {
+      this.markSynced(localId, serverMeta);
+      this.setIndexEntry(copyId, {
         id: copyId,
         revision: 0,
         updatedAt: new Date().toISOString(),
         dirty: true,
         userId: this._user.id,
-      };
-      saveCloudIndex(this.storage, this.cloudIndex);
+      });
       this.conflictMap.delete(localId);
       this.projectErrors.delete(localId);
 
@@ -671,7 +692,11 @@ export class CloudSync {
       return;
     }
 
-    if (this._authState !== 'signed-in') return;
+    if (this._authState !== 'signed-in') {
+      // Remember the change, so the next sync uploads it instead of replacing it with the cloud copy.
+      if (event.type === 'edit' || event.type === 'rename') this.markDirty(event.id);
+      return;
+    }
 
     switch (event.type) {
       case 'create':
@@ -679,14 +704,13 @@ export class CloudSync {
         this.autoTrackIds.delete(event.id);
         this.pendingUploadIds.delete(event.id);
         const cloudId = this.generateId();
-        this.cloudIndex[event.id] = {
+        this.setIndexEntry(event.id, {
           id: cloudId,
           revision: 0,
           updatedAt: new Date().toISOString(),
           dirty: true,
           userId: this._user?.id,
-        };
-        saveCloudIndex(this.storage, this.cloudIndex);
+        });
         this.notify();
         void this.uploadProject(event.id);
         break;
@@ -695,9 +719,7 @@ export class CloudSync {
       case 'edit': {
         this.promoteAutoTracked(event.id);
         if (!this.isCloudBacked(event.id)) return;
-        const entry = this.cloudIndex[event.id];
-        entry.dirty = true;
-        saveCloudIndex(this.storage, this.cloudIndex);
+        this.markDirty(event.id);
         this.projectErrors.delete(event.id);
         if (this.conflictMap.has(event.id)) {
           this.notify();
@@ -712,16 +734,14 @@ export class CloudSync {
         if (!this.isCloudBacked(event.id)) return;
         const entry = this.cloudIndex[event.id];
         if (this.conflictMap.has(event.id)) {
-          entry.dirty = true;
-          saveCloudIndex(this.storage, this.cloudIndex);
+          this.markDirty(event.id);
           this.notify();
           return;
         }
         if (entry.revision > 0) {
           void this.patchCloudRename(event.id, event.name);
         } else {
-          entry.dirty = true;
-          saveCloudIndex(this.storage, this.cloudIndex);
+          this.markDirty(event.id);
           this.scheduleUpload(event.id);
         }
         break;
@@ -741,14 +761,13 @@ export class CloudSync {
   private promoteAutoTracked(localId: string): void {
     if (!this.autoTrackIds.has(localId) || this.isCloudBacked(localId)) return;
     this.autoTrackIds.delete(localId);
-    this.cloudIndex[localId] = {
+    this.setIndexEntry(localId, {
       id: this.generateId(),
       revision: 0,
       updatedAt: new Date().toISOString(),
       dirty: true,
       userId: this._user?.id,
-    };
-    saveCloudIndex(this.storage, this.cloudIndex);
+    });
   }
 
   private scheduleUpload(localId: string): void {
@@ -776,7 +795,7 @@ export class CloudSync {
 
   private async uploadProject(localId: string, options?: { keepalive?: boolean }): Promise<boolean> {
     if (this._authState !== 'signed-in' || this.conflictMap.has(localId)) return false;
-    const entry = this.cloudIndex[localId];
+    const entry = this.readIndex()[localId];
     if (!entry || !this.isCloudBacked(localId)) return false;
 
     const file = this.projects.getEntry(localId);
@@ -791,6 +810,7 @@ export class CloudSync {
     this.inFlight.add(localId);
     this.projectErrors.delete(localId);
     this.notify();
+    const editCount = this.editCounts.get(localId);
 
     try {
       const meta = await this.client.putProject(
@@ -810,30 +830,36 @@ export class CloudSync {
       }
 
       // Only update index if the project was not deleted locally while the upload was in flight.
-      if (this.projects.getEntry(localId) && this.cloudIndex[localId]?.id === entry.id) {
-        const stillDirty = this.resyncAfterFlight.has(localId);
-        this.cloudIndex[localId] = {
-          id: meta.id,
-          revision: meta.revision,
-          updatedAt: meta.updatedAt,
-          ...(stillDirty ? { dirty: true } : {}),
-          userId: this._user?.id ?? entry.userId,
-        };
-        saveCloudIndex(this.storage, this.cloudIndex);
+      if (this.projects.getEntry(localId) && this.readIndex()[localId]?.id === entry.id) {
+        this.markSynced(localId, meta, this.editCounts.get(localId) !== editCount);
       }
 
       if (this.projectErrors.size === 0) this._syncError = null;
       return true;
     } catch (error) {
       if (error instanceof CloudConflictError) {
+        let full: CloudProjectFull | undefined;
+        try {
+          full = await this.client.getProject(error.serverProject.id);
+        } catch (downloadError) {
+          if (downloadError instanceof CloudAuthError) {
+            this.handleError(downloadError, localId);
+            return false;
+          }
+          // Ask the user anyway. resolveConflict downloads the cloud copy when it's needed.
+        }
+        if (this._authState !== 'signed-in' || !this.projects.getEntry(localId)) return false;
+        if (full) {
+          if (!this.linkOrConflict(localId, full, true)) return true;
+        } else {
+          this.conflictMap.set(localId, {
+            localId,
+            localFile: file,
+            serverMeta: error.serverProject,
+            reason: 'revision-conflict',
+          });
+        }
         this.resyncAfterFlight.delete(localId);
-        this.conflictMap.set(localId, {
-          localId,
-          localFile: file,
-          serverMeta: error.serverProject,
-          reason: 'revision-conflict',
-        });
-        void this.refreshConflictPayload(localId, error.serverProject.id);
         this.emitAttention({ type: 'conflict' });
         return false;
       }
@@ -864,26 +890,18 @@ export class CloudSync {
 
     try {
       const meta = await this.client.renameProject(entry.id, name);
-      if (this.cloudIndex[localId]?.id === entry.id) {
-        this.cloudIndex[localId] = {
-          ...this.cloudIndex[localId],
-          revision: meta.revision,
-          updatedAt: meta.updatedAt,
-        };
-        saveCloudIndex(this.storage, this.cloudIndex);
+      if (this.readIndex()[localId]?.id === entry.id) {
+        this.setIndexEntry(localId, { ...this.cloudIndex[localId], revision: meta.revision, updatedAt: meta.updatedAt });
       }
       this.notify();
     } catch (error) {
       if (error instanceof CloudApiError && error.status === 404) {
         // Project wasn't on the server yet; upload it with its new name.
-        entry.revision = 0;
-        entry.dirty = true;
-        saveCloudIndex(this.storage, this.cloudIndex);
+        this.setIndexEntry(localId, { ...entry, revision: 0, dirty: true });
         await this.uploadProject(localId);
         return;
       }
-      entry.dirty = true;
-      saveCloudIndex(this.storage, this.cloudIndex);
+      this.markDirty(localId);
       this.handleError(error, localId);
       this.notify();
     }
@@ -910,8 +928,7 @@ export class CloudSync {
       if (this.inFlight.has(localId) && this._authState === 'signed-in') {
         this.deletedCloudIds.add(entry.id);
       }
-      delete this.cloudIndex[localId];
-      saveCloudIndex(this.storage, this.cloudIndex);
+      this.setIndexEntry(localId, undefined);
     }
 
     this.notify();
