@@ -3,6 +3,7 @@ export * from './editor';
 export * from './commands';
 export * from './chord-track';
 export * from './chord-dynamics';
+export * from './pattern-names';
 export * from './patches';
 export * from './history';
 export * from './notes';

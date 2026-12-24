@@ -4,14 +4,14 @@ import { live } from 'lit/directives/live.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import {
   analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, DISABLED_VOICINGS, offeredVoicings,
-  formatBBT, loadScaled, pitchClassName, scaledKey, snapTick,
+  formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey, snapTick,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
 import type { ChordDrag, Engine } from '../engine/engine';
 import { MaddieElement } from './base';
 import { partStyles } from './controls';
 import { icons } from './icons';
-import { formatPatternCategory, patternRhythm } from './pattern-picker';
+import { patternRhythm } from './pattern-picker';
 import { themeRegion, tokens } from './tokens';
 import { confirmPlainChordPlacement } from './zest';
 import './pattern-picker';
@@ -273,7 +273,6 @@ export class MaddieChords extends MaddieElement {
       .pattern-label { color: var(--_text-faint); font-size: var(--font-size-2xs); font-weight: 500; }
       .pattern-name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
       .pattern-name.isEmpty { color: var(--_text-faint); font-weight: 400; }
-      .pattern-category { color: var(--_text-faint); font-weight: 400; }
       .rhythm { display: grid; grid-template-columns: repeat(16, 4px); gap: 2px; }
       .step { height: 12px; border-radius: 1px; background: color-mix(in oklch, var(--_text) 10%, transparent); }
       .step.isHit { background: var(--accent-secondary); }
@@ -920,6 +919,7 @@ export class MaddieChords extends MaddieElement {
     const inversion = Math.min(view.chordInversion, maxInversion);
     const template = view.chordTemplateId ? scaled?.performanceTemplates.find((item) => item.id === view.chordTemplateId) : undefined;
     const hasPattern = !!template;
+    const patternName = template && scaled ? patternCatalog(scaled.performanceTemplates).names.get(template.id) : undefined;
     const steps = template ? patternRhythm(template) : Array.from({ length: 16 }, () => false);
     const isPickerOpen = view.patternPicker === 'craft';
     const isPlaying = this.playingId === 'craft';
@@ -955,8 +955,7 @@ export class MaddieChords extends MaddieElement {
           <button type="button" class="pattern-button" data-pattern-trigger aria-haspopup="dialog" aria-expanded=${isPickerOpen}
             @click=${(event: MouseEvent) => this.openPicker(event.currentTarget as HTMLElement)}>
             <span class="pattern-copy"><span class="pattern-label">Pattern</span>
-              <span class=${hasPattern ? 'pattern-name' : 'pattern-name isEmpty'}>${template ? template.name : 'None. Pick a pattern'}
-                ${template ? html`<span class="pattern-category">· ${formatPatternCategory(template.category)}</span>` : nothing}</span></span>
+              <span class=${hasPattern ? 'pattern-name' : 'pattern-name isEmpty'}>${patternName ?? 'None. Pick a pattern'}</span></span>
             <span class="rhythm" aria-hidden="true">${steps.map((isHit) => html`<span class=${isHit ? 'step isHit' : 'step'}></span>`)}</span>
             <span class="chevron">${icons.chevron}</span>
           </button>
