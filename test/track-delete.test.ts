@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEditor } from '../src/core';
 import { Engine } from '../src/engine/engine';
 import { modKeyLabel } from '../src/engine/keymap';
@@ -20,6 +20,10 @@ const buildThreeTracks = () => {
 };
 
 describe('track delete key', () => {
+  // The engine redraws on a frame after each edit.
+  beforeEach(() => vi.stubGlobal('requestAnimationFrame', () => 0));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('takes plain Delete and Backspace only', () => {
     expect(isTrackDeleteKey(key('Delete'))).toBe(true);
     expect(isTrackDeleteKey(key('Backspace'))).toBe(true);
