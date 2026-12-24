@@ -6,6 +6,7 @@ import { transposeDegrees } from './music/scale';
 import { timeSigAt } from './music/timeline';
 import { clampVelocity } from './music/velocity';
 import { fromMidiFile, type MidiImport } from './midi/read';
+import { sectionsFromMarkers } from './sections';
 import { areRoutesEqual, getTrackName, pickNewTrackColor, pickNewTrackName, TRACK_COLORS } from './tracks';
 import type { Key, Note, NoteId, NoteInput, Tick, Track, TrackRouteT } from './types';
 
@@ -407,6 +408,8 @@ export class Commands {
     tx.setMeta('tempo', midi.tempo);
     tx.setMeta('timeSignature', midi.timeSignature);
     if (midi.key) tx.setMeta('key', midi.key);
+    const sections = sectionsFromMarkers(midi, this.editor.ppq);
+    if (sections.length) tx.setMeta('sections', sections);
   }
 
   // ── Tracks ────────────────────────────────────────────────────────

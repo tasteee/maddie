@@ -4,6 +4,7 @@ import {
   loadScaled, setGridModifier, stepGrid, timeSigAt, visibleLineTicks, type ChordRegion, type Editor,
 } from '../core';
 import { Engine } from './engine';
+import { OutputRouter } from './output-router';
 
 export type Action = (editor: Editor) => void;
 
@@ -287,7 +288,7 @@ export const actions: Record<string, Action> = {
   },
   exportMidi: (e) => {
     if (!e.hasAnyNotes) return Engine.for(e).toast('Nothing to export yet · add some notes first');
-    const name = downloadMidi(e.doc);
+    const name = downloadMidi(e.doc, undefined, { defaultSoundId: OutputRouter.for(e).source });
     Engine.for(e).toast(`Downloaded ${name}`);
   },
 };

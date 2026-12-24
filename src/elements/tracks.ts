@@ -381,7 +381,7 @@ export class MaddieTracks extends MaddieElement {
       }
       if (action === 'export') {
         const stem = name.replace(/\.midi?$/i, '').replace(/[<>:"/\\|?*]/g, '_').replace(/[. ]+$/, '') || 'Track';
-        requestMidiExport(ed.doc, stem + '.mid', this, { tracks: [track.id] });
+        requestMidiExport(ed.doc, stem + '.mid', this, { tracks: [track.id], defaultSoundId: OutputRouter.for(ed).source });
       }
     };
 

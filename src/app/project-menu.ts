@@ -6,6 +6,7 @@ import { formatKeyName, exportFilename } from '../core';
 import type { Editor } from '../core';
 import { icons } from '../elements/icons';
 import { pickMidiFile, requestMidiExport } from '../elements/midi-io';
+import { OutputRouter } from '../engine/output-router';
 import { tokens } from '../elements/tokens';
 import { allowClicksThroughClosingPopover, showEditorToast } from '../elements/zest';
 import { describeSaveResult } from '../elements/save-file';
@@ -596,7 +597,7 @@ export class MaddieProjectMenu extends LitElement {
         () => showEditorToast("Couldn't export the project."),
       );
     });
-    const exportMidi = action(() => { void requestMidiExport(ed.doc, exportFilename(ed.doc), this, undefined, true); });
+    const exportMidi = action(() => { void requestMidiExport(ed.doc, exportFilename(ed.doc), this, { defaultSoundId: OutputRouter.for(ed).source }, true); });
 
     return html`<div class="name-field">
       <z-input size="sm" aria-label="Project name" .value=${live(name)} @input=${setDraft}

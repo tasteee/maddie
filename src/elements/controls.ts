@@ -1275,7 +1275,7 @@ export class MaddieExport extends ControlElement {
   private export() {
     const ed = this.ed;
     if (!ed) return;
-    requestMidiExport(ed.doc, this.filename || exportFilename(ed.doc), this);
+    requestMidiExport(ed.doc, this.filename || exportFilename(ed.doc), this, { defaultSoundId: OutputRouter.for(ed).source });
   }
 
   render() {
