@@ -15,17 +15,6 @@ export const KEY_OFFSETS: ReadonlyMap<string, number> = new Map([...LETTER_KEYS]
 
 export const keyLabel = (code: string) => code.replace(/^Key/, '');
 
-export const BASE_MIN = 12; // C0
-export const BASE_MAX = 84; // C6
-
-/** Z-key pitch after one octave step, wrapping C6 → C0 and C0 → C6. */
-export function stepOctave(base: number, dir: 1 | -1): number {
-  const next = base + dir * 12;
-  if (next > BASE_MAX) return BASE_MIN;
-  if (next < BASE_MIN) return BASE_MAX;
-  return next;
-}
-
 /** True when keys map to scale steps (the switch is on and there is a key to follow). */
 export const scaleMapped = (editor: Editor) => editor.view.keyboardScale && !!editor.key;
 
@@ -63,20 +52,12 @@ const held = new WeakMap<Editor, Map<string, number>>();
 
 /**
  * Handle a keydown. Returns true if consumed.
- * ` toggles the mode. While on: mapped keys play notes, + / − change octave.
+ * ` toggles the mode. While on, mapped keys play notes. The octave is set in the Input menu.
  */
 export function computerKeyDown(editor: Editor, e: KeyboardEvent): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
   if (e.code === 'Backquote') {
     setComputerKeyboard(editor, !editor.view.computerKeyboard);
-    return true;
-  }
-  const isOctaveUp = e.code === 'Equal' || e.code === 'NumpadAdd';
-  const isOctaveDown = e.code === 'Minus' || e.code === 'NumpadSubtract';
-  const shouldShift = isOctaveUp || isOctaveDown;
-  if (shouldShift) {
-    const shift = isOctaveUp ? 1 : -1;
-    setBaseOctave(editor, editor.view.keyboardBase / 12 - 1 + shift);
     return true;
   }
   if (!editor.view.computerKeyboard || !/^\p{L}$/u.test(e.key)) return false;

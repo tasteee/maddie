@@ -112,7 +112,7 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 * MIDI import, drag-and-drop import, & multi-file batch import (appends tracks)
 * MIDI export (full project & individual track; excludes muted notes/chords, ignores track Mute/Solo)
 * Hardware MIDI input selector (`All devices` or specific port)
-* QWERTY keyboard input (`Octave 0–7`, `-`/`=`) usable simultaneously with hardware MIDI
+* QWERTY keyboard input (`Octave 0–7`, set in the Input menu) usable simultaneously with hardware MIDI
 * *Play in key* input scale lock (toggled inside Input popover when Computer keyboard is on)
 * **17 built-in sampled instruments** (5 categories, on-demand download progress bar)
 * Global external MIDI output port selector
