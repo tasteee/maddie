@@ -454,3 +454,4 @@ export class HeldShortcuts {
 const isLetter = (key: string) => /^\p{L}$/u.test(key);
 
 export const modKeyLabel = isMac ? '⌘' : 'Ctrl';
+export const altKeyLabel = isMac ? '⌥' : 'Alt';

@@ -16,6 +16,7 @@ import {
   resolveGrid,
   snapTick,
   timeSigAt,
+  toMidiVelocity,
   type ChordRegion,
   type ChordDraft,
   type ChordTrackEdit,
@@ -365,7 +366,12 @@ export class MaddiePianoRoll extends CanvasElement {
 
   /** Alt while dragging a chord from the panel skips snapping. The drag lives in another element, so track it here. */
   private isAltDown = false;
-  private trackAlt = (event: KeyboardEvent) => { this.isAltDown = event.altKey; };
+  private trackAlt = (event: KeyboardEvent) => {
+    const wasAltDown = this.isAltDown;
+    this.isAltDown = event.altKey;
+    const hover = this.lastHover;
+    if (wasAltDown !== this.isAltDown && hover && !this.gesture) this.updateCursor({ clientX: hover.clientX, clientY: hover.clientY, altKey: this.isAltDown });
+  };
 
   protected resized() {
     if (!this.engine || !this.ed) return;
@@ -548,6 +554,8 @@ export class MaddiePianoRoll extends CanvasElement {
     }
 
     if (hit) {
+      // Alt (Option on Mac): drag a note up or down to change its velocity, or click it to use its velocity for new notes.
+      if (hit.zone === 'body' && e.altKey) return this.begin(e, this.velocityGesture(e, hit.note, { isAdoptOnClick: true }));
       if (hit.zone === 'body' && ed.sections.isContentSelected(ed.activeTrackId, hit.note.id)) {
         return this.begin(e, this.sectionContentGesture(e, hit.note));
       }
@@ -954,27 +962,58 @@ export class MaddiePianoRoll extends CanvasElement {
   }
 
 
-  private velocityGesture(down: PointerEvent, hit: Note): Gesture {
+  /**
+   * Drag a note up or down to change its velocity (selected notes move together). The note plays
+   * on press and again at its new velocity on release, and that velocity becomes the one for new notes.
+   * With `isAdoptOnClick`, a click without a drag takes the note's velocity for new notes.
+   */
+  private velocityGesture(down: PointerEvent, hit: Note, { isAdoptOnClick = false } = {}): Gesture {
     const ed = this.ed!;
     const engine = this.engine!;
     if (!ed.selection.has(hit.id)) ed.select([hit.id]);
     const notes = ed.selectedNotes;
     const y0 = this.local(down).y;
+    let dragging = false;
     let changed: Note[] = [];
+    this.auditionNote(hit, hit.velocity);
+    this.setCursor('ns-resize');
     return {
       move: (e) => {
-        const d = (y0 - this.local(e).y) / 160;
+        const dy = y0 - this.local(e).y;
+        if (!dragging && Math.abs(dy) < DRAG_THRESHOLD) return;
+        dragging = true;
+        const d = dy / 160;
         changed = notes.map((n) => ({ ...n, velocity: clamp(n.velocity + d, 0, 1) }));
         engine.setPreview({ overrides: new Map(changed.map((n) => [n.id, n])) });
         this.setCursor('ns-resize');
       },
       up: () => {
-        if (!changed.length) return;
+        if (!changed.length) {
+          if (isAdoptOnClick) this.adoptVelocity(hit.velocity);
+          return;
+        }
         ed.commands.update(changed.map(({ id, velocity }) => ({ id, velocity })), 'Change velocity');
-        ed.setView({ noteVelocity: changed.find((n) => n.id === hit.id)?.velocity ?? ed.view.noteVelocity });
+        const velocity = changed.find((n) => n.id === hit.id)?.velocity ?? ed.view.noteVelocity;
+        ed.setView({ noteVelocity: velocity });
+        this.auditionNote(hit, velocity);
       },
       cancel: () => {},
     };
+  }
+
+  /** Play a note at a velocity, if its track can be heard. */
+  private auditionNote(note: Note, velocity: number) {
+    const ed = this.ed;
+    if (!ed || note.muted || velocity <= 0 || !ed.isTrackAudible(ed.activeTrackId)) return;
+    ed.audition(note.pitch, velocity);
+  }
+
+  /** New notes use this velocity from now on. */
+  private adoptVelocity(velocity: number) {
+    const ed = this.ed;
+    if (!ed) return;
+    ed.setView({ noteVelocity: velocity });
+    this.engine?.toast(`New notes will use velocity ${toMidiVelocity(velocity)}`);
   }
 
   private panGesture(down: PointerEvent): Gesture {
@@ -999,17 +1038,22 @@ export class MaddiePianoRoll extends CanvasElement {
 
   private onHoverMove = (e: PointerEvent) => {
     if (this.gesture || !this.ed) return;
+    this.lastHover = e;
     this.updateCursor(e);
   };
 
+  /** Where the pointer last hovered, so pressing or releasing Alt can update the cursor in place. */
+  private lastHover: { clientX: number; clientY: number } | null = null;
+
   private onLeave = () => {
+    this.lastHover = null;
     if (this.gesture) return;
     this.hover = { id: null, zone: null };
     this.engine?.setHover(null);
     this.engine?.invalidate();
   };
 
-  private updateCursor(e?: { clientX: number; clientY: number }) {
+  private updateCursor(e?: { clientX: number; clientY: number; altKey?: boolean }) {
     const ed = this.ed;
     if (!ed || this.gesture) return;
     let hit: Hit | null = null;
@@ -1028,6 +1072,8 @@ export class MaddiePianoRoll extends CanvasElement {
       const chord = this.hitRegion(x, y, hit?.note.chordRegionId);
       return this.setCursor(chord ? (chord.edge === 'body' ? 'grab' : 'ew-resize') : 'default');
     }
+    const isAltDown = e?.altKey ?? this.isAltDown;
+    if (hit && hit.zone === 'body' && isAltDown) return this.setCursor('ns-resize');
     if (hit) return this.setCursor(hit.zone === 'body' ? 'grab' : 'ew-resize');
     this.setCursor('default');
   }
