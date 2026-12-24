@@ -343,6 +343,9 @@ export class MaddiePianoRoll extends CanvasElement {
       return;
     }
     const isMidiTrack = !ed.chordRegions;
+    // On a regular track, take the preview notes down while the confirm is open, so nothing
+    // looks placed before the user says yes (#111).
+    if (isMidiTrack) engine.clearPreview();
     const isConfirmed = isMidiTrack ? await confirmPlainChordPlacement(this) : true;
     if (!isConfirmed) {
       engine.clearPreview();
