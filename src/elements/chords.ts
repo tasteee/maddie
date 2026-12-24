@@ -102,6 +102,8 @@ export class MaddieChords extends MaddieElement {
         box-sizing: border-box;
         background: var(--_surface);
       }
+      /* A folded panel opens from anywhere on its strip, label included (#106). */
+      .strip, .rail.isFolded { cursor: pointer; }
       .strip-title { font-weight: 600; }
       .strip-sub { min-height: 0; overflow: hidden; text-overflow: ellipsis; color: var(--_text-faint); font-size: var(--font-size-xs); }
       .count-badge {
@@ -149,9 +151,8 @@ export class MaddieChords extends MaddieElement {
 
       /* Main column */
       .main { display: flex; flex-direction: column; flex: none; width: var(--maddie-chords-width, 352px); min-width: 0; background: var(--_bg); color: var(--_text); }
-      .main-head { display: flex; align-items: center; gap: var(--space-1); height: 48px; flex: none; padding: 0 var(--space-3) 0 6px; box-sizing: border-box; border-bottom: 1px solid var(--_border); }
+      .main-head { display: flex; align-items: center; gap: var(--space-1); height: 48px; flex: none; padding: 0 var(--space-3) 0 6px; box-sizing: border-box; border-bottom: 1px solid var(--_border); background: var(--_surface); }
       .main-title { font-weight: 600; }
-      .key-pill { display: inline-block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 22px; height: 22px; margin-left: var(--space-1); padding: 0 var(--space-2); border-radius: 999px; background: var(--_surface-2); color: var(--_text-muted); font-size: var(--font-size-xs); font-weight: 600; }
       .tabs { display: flex; gap: 2px; margin: var(--space-3) var(--space-3) 0; padding: 2px; border: 1px solid var(--_border); border-radius: var(--radius-md); background: var(--_surface); }
       .tab { flex: 1; height: 26px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--_text-muted); font-weight: 500; cursor: pointer; }
       .tab:hover { color: var(--_text); }
@@ -780,11 +781,13 @@ export class MaddieChords extends MaddieElement {
     const hasCount = !isOpen && total > 0;
 
     const head = html`<div class="rail-head">
-      <button type="button" class="fold" aria-expanded=${isOpen} aria-label=${toggleLabel} title=${toggleLabel + '   / + S'} @click=${toggle}>${caret}</button>
+      <button type="button" class="fold" aria-expanded=${isOpen} aria-label=${toggleLabel} title=${toggleLabel + '   / + S'}
+        @click=${isOpen ? toggle : nothing}>${caret}</button>
       <span class=${isOpen ? 'rail-title' : 'rail-title vertical'}>Suggestions</span>
       ${hasCount ? html`<span class="count-badge">${total}</span>` : nothing}
     </div>`;
-    if (!isOpen) return html`<aside class=${railClass} data-theme=${theme ?? nothing} aria-label="Suggestions">${head}</aside>`;
+    // Folded: the whole strip opens it, label included; the fold button's click bubbles up here (#106).
+    if (!isOpen) return html`<aside class=${railClass} data-theme=${theme ?? nothing} aria-label="Suggestions" @click=${toggle}>${head}</aside>`;
 
     const hasAnchor = !!anchor && anchor.symbol !== '';
     const isUnnamed = !!anchor && anchor.symbol === '';
@@ -941,8 +944,9 @@ export class MaddieChords extends MaddieElement {
     const toggle = () => ed.setView({ chordsPanel: !isOpen, patternPicker: null });
     const keyName = ed.key && ed.key.scale !== 'chromatic' ? formatKeyName(ed.key) : 'No key';
     if (!isOpen) {
-      return html`<section class="strip" data-theme=${theme ?? nothing} aria-label="Chords">
-        <button type="button" class="fold" aria-expanded="false" aria-label="Open chords" title="Open chords   / + C" @click=${toggle}>${icons.back}</button>
+      // The button has no handler of its own: its click (or Enter/Space) bubbles to the strip, so it opens once.
+      return html`<section class="strip" data-theme=${theme ?? nothing} aria-label="Chords" title="Open chords   / + C" @click=${toggle}>
+        <button type="button" class="fold" aria-expanded="false" aria-label="Open chords">${icons.back}</button>
         <span class="strip-title vertical">Chords</span>
         <span class="strip-sub vertical" title=${keyName}>${keyName}</span>
       </section>`;
@@ -952,7 +956,7 @@ export class MaddieChords extends MaddieElement {
     return html`<section class="main" data-theme=${theme ?? nothing} aria-label="Chords">
       <div class="main-head">
         <button type="button" class="fold" aria-expanded="true" aria-label="Fold chords" title="Fold chords   / + C" @click=${toggle}>${forwardIcon}</button>
-        <span class="main-title">Chords</span><span class="key-pill" title=${keyName}>${keyName}</span>
+        <span class="main-title">Chords</span>
       </div>
       <div class="tabs" role="tablist" aria-label="Chord lists">
         <button type="button" class="tab" role="tab" aria-selected=${tab === 'all'} @click=${() => ed.setView({ chordsTab: 'all' })}>All<span class="tab-count">${libraryCount}</span></button>
