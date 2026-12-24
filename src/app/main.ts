@@ -14,6 +14,7 @@ import { CloudSync } from './cloud-sync';
 import { loadDemoSong } from './demo-song';
 import { MaddieCloudClient } from './maddie-cloud';
 import { PROJECT_STORAGE_KEY, Projects } from './projects';
+import { LibraryStorage, openProjectStorage } from './project-store';
 
 const editorEl = document.querySelector('maddie-editor')!;
 const editor = editorEl.editor;
@@ -65,7 +66,15 @@ const makeOutput = (player: Player, isReady: () => boolean = () => true): Output
   };
 };
 
-type SoundLoad = { label: string; state: 'loading' | 'ready' | 'error'; progress?: LoadProgress };
+type SoundLoad = {
+  label: string;
+  state: 'loading' | 'ready' | 'error';
+  progress?: LoadProgress;
+  /** Notes sound (the piano plays once some samples are in). */
+  canPlay?: () => boolean;
+  /** Settles once the sound is ready or failed to load. */
+  settled?: Promise<void>;
+};
 type SampledPlayer = Player & { ready: Promise<void>; loadProgress: LoadProgress };
 
 const router = OutputRouter.for(editor);
@@ -105,6 +114,41 @@ function updateSoundIndicator() {
 
 router.onChange(updateSoundIndicator);
 
+// Notes sent before a sound loads are dropped, so a track would play silently. Play waits instead.
+function getLoadingSounds(): SoundLoad[] {
+  const ids = new Set<string>();
+  for (const track of editor.trackList) {
+    const route = track.route;
+    if (!editor.isTrackAudible(track.id) || route?.kind === 'midi') continue;
+    ids.add(route?.kind === 'sound' ? route.soundId : router.source);
+  }
+  return [...ids].flatMap((id) => {
+    const load = soundLoads.get(id);
+    return load && load.state === 'loading' && !load.canPlay?.() ? [load] : [];
+  });
+}
+
+editor.transport.setStartGate(() => {
+  const waiting = getLoadingSounds();
+  if (!waiting.length) return;
+  Engine.for(editor).toast('Loading sounds… Play starts when they’re ready');
+  return Promise.all(waiting.map((load) => waitUntilPlayable(load)));
+});
+
+// Ready, failed, or (the piano) has enough samples to start.
+function waitUntilPlayable(load: SoundLoad): Promise<void> {
+  return new Promise((resolve) => {
+    void load.settled?.then(() => resolve());
+    const check = setInterval(() => {
+      if (load.state !== 'loading' || load.canPlay?.()) {
+        clearInterval(check);
+        resolve();
+      }
+    }, 100);
+    void load.settled?.finally(() => clearInterval(check));
+  });
+}
+
 // Create each instrument on first use and show progress only for the active sound.
 function instrumentSound(id: string, label: string, create: (onLoadProgress: (progress: LoadProgress) => void) => SampledPlayer, playPartial = false) {
   let output: Output | undefined;
@@ -120,7 +164,7 @@ function instrumentSound(id: string, label: string, create: (onLoadProgress: (pr
         updateSoundIndicator();
       });
       load.progress = player.loadProgress;
-      void player.ready.then(() => {
+      load.settled = player.ready.then(() => {
         load.state = 'ready';
         updateSoundIndicator();
       }, (error: unknown) => {
@@ -128,8 +172,8 @@ function instrumentSound(id: string, label: string, create: (onLoadProgress: (pr
         updateSoundIndicator();
         console.error('Could not load sound', error);
       });
-      return output = makeOutput(player, () => load.state === 'ready' ||
-        (playPartial && (load.progress?.loaded ?? 0) > 0));
+      load.canPlay = () => load.state === 'ready' || (playPartial && (load.progress?.loaded ?? 0) > 0);
+      return output = makeOutput(player, load.canPlay);
     },
   };
 }
@@ -152,11 +196,6 @@ const GM_SOUNDS: [id: string, label: string, instrument: string][] = [
   ['gm-marimba', 'Marimba', 'marimba'],
 ];
 
-let storage: Storage | null = null;
-try { storage = localStorage; } catch {}
-const projects = new Projects(editor, storage);
-const cloudClient = new MaddieCloudClient({ storage });
-const cloudSync = new CloudSync(projects, cloudClient, { storage });
 editorEl.sounds = [
   instrumentSound('piano', 'Grand Piano', (onLoadProgress) => SplendidGrandPiano(audioContext, { volume: 100, onLoadProgress }), true),
   instrumentSound('ep-pianet', 'Pianet T', (onLoadProgress) => ElectricPiano(audioContext, { instrument: 'PianetT', volume: 100, onLoadProgress })),
@@ -165,29 +204,44 @@ editorEl.sounds = [
     (onLoadProgress) => Soundfont(audioContext, { instrument, kit: 'MusyngKite', volume: 100, onLoadProgress }))),
 ];
 
-const projectMenu = document.querySelector<MaddieProjectMenu>('maddie-project-menu')!;
-projectMenu.editor = editor;
-projectMenu.projects = projects;
-projectMenu.cloud = cloudSync;
+let storage: Storage | null = null;
+try { storage = localStorage; } catch {}
 
-const dropZone = document.querySelector('maddie-drop-zone')!;
-dropZone.editor = editor;
-dropZone.projects = projects;
+// The project library opens from IndexedDB, which takes a moment. Sounds load meanwhile.
+void start();
 
-const flushAll = () => {
-  projects.flush();
-  cloudSync.flushPending({ keepalive: true });
-};
+async function start() {
+  const library = await openProjectStorage(storage);
+  const projects = new Projects(editor, library);
+  const cloudClient = new MaddieCloudClient({ storage });
+  const cloudSync = new CloudSync(projects, cloudClient, { storage });
+  if (library instanceof LibraryStorage) library.onRemoteChange(() => projects.refreshLibrary());
 
-window.addEventListener('pagehide', flushAll);
-window.addEventListener('beforeunload', flushAll);
-window.addEventListener('online', () => cloudSync.handleOnline());
-window.addEventListener('storage', (event) => {
-  if (event.key === PROJECT_STORAGE_KEY) projects.refreshLibrary();
-  if (event.key === CLOUD_INDEX_STORAGE_KEY) cloudSync.refreshIndex();
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') flushAll();
-});
+  const projectMenu = document.querySelector<MaddieProjectMenu>('maddie-project-menu')!;
+  projectMenu.editor = editor;
+  projectMenu.projects = projects;
+  projectMenu.cloud = cloudSync;
 
-void cloudSync.init();
+  const dropZone = document.querySelector('maddie-drop-zone')!;
+  dropZone.editor = editor;
+  dropZone.projects = projects;
+
+  const flushAll = () => {
+    projects.flush();
+    cloudSync.flushPending({ keepalive: true });
+  };
+
+  window.addEventListener('pagehide', flushAll);
+  window.addEventListener('beforeunload', flushAll);
+  window.addEventListener('online', () => cloudSync.handleOnline());
+  window.addEventListener('storage', (event) => {
+    // Only when the library is still in localStorage (no IndexedDB). Otherwise tabs share writes directly.
+    if (event.key === PROJECT_STORAGE_KEY && !(library instanceof LibraryStorage)) projects.refreshLibrary();
+    if (event.key === CLOUD_INDEX_STORAGE_KEY) cloudSync.refreshIndex();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAll();
+  });
+
+  void cloudSync.init();
+}

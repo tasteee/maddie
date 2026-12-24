@@ -1,5 +1,4 @@
 import { SESSION_STORAGE_KEY } from '../src/app/maddie-cloud';
-import { PROJECT_STORAGE_KEY } from '../src/app/projects';
 import { test, expect, MaddiePage } from './fixtures/maddie';
 import {
   DEFAULT_TEST_TOKEN,
@@ -490,7 +489,7 @@ test.describe('Cloud sign-in and project sync', () => {
     ).toBeVisible();
 
     // Local project storage remains untouched.
-    const rawShelf = await maddie.readLocalStorage(PROJECT_STORAGE_KEY);
+    const rawShelf = await maddie.readProjectLibrary();
     expect(rawShelf).not.toBeNull();
     const shelf = JSON.parse(rawShelf!) as { projects: { id: string; file: { name: string } }[] };
     expect(shelf.projects.some((p) => p.id === 'local-keep-1' && p.file.name === 'Preserved Song')).toBe(true);
@@ -553,6 +552,6 @@ test('Two tabs on one project show each other’s edits and keep them all', asyn
   await expect(second.page.getByRole('tab', { name: 'Track 3' })).toBeVisible();
   await second.openProjectMenu();
   await expect(second.menuTrigger).toContainText('Untitled Project');
-  const shelf = JSON.parse((await second.readLocalStorage(PROJECT_STORAGE_KEY))!) as { projects: unknown[] };
+  const shelf = JSON.parse((await second.readProjectLibrary())!) as { projects: unknown[] };
   expect(shelf.projects).toHaveLength(1);
 });

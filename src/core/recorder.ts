@@ -41,8 +41,10 @@ export class Recorder {
   /** End the take and stop the transport (back to the marker). */
   stop() {
     if (!this.recording) return;
-    if (this.editor.transport.playing) this.editor.transport.stop();
-    else this.finish(this.editor.transport.position);
+    if (this.editor.transport.playing) return this.editor.transport.stop();
+    // Play may still be waiting for sounds to load: the take ends before it starts.
+    this.editor.transport.cancelStart();
+    this.finish(this.editor.transport.position);
   }
 
   toggle() {

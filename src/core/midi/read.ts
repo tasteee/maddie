@@ -28,9 +28,26 @@ export interface MidiImport {
   markers: MidiMarkerT[];
   /** Where the first track ends. Maddie ends it where the last section ends. */
   conductorEnd: number;
+  /** Performance events that were read past: the imported notes play without them. */
+  skipped: MidiSkippedT;
+  /** The file ended partway through an event or a track. The notes before that point are kept. */
+  isTruncated: boolean;
 }
 
 export type MidiMarkerT = { tick: number; name: string };
+
+/** Events in the file that Maddie reads past, counted so an import can say what it left out. */
+export type MidiSkippedT = {
+  /** Control changes (sustain pedal, mod wheel, volume…). */
+  controllers: number;
+  /** Of those, sustain pedal changes, which change how long notes ring. */
+  sustain: number;
+  /** Pitch bends away from center (a reset to center changes nothing). */
+  pitchBends: number;
+  programChanges: number;
+  aftertouch: number;
+  sysex: number;
+};
 
 /** Reads the exact key from a `maddie:key=E harmonicMinor` text event. */
 export function parseKeyText(value: string): Key | null {
@@ -55,6 +72,11 @@ export class MidiParseError extends Error {}
 export const isMidiFile = (file: { name: string; type?: string }) =>
   /\.(mid|midi|smf)$/i.test(file.name) || file.type === 'audio/midi' || file.type === 'audio/x-midi';
 
+const MIN_BPM = 20;
+const MAX_BPM = 400;
+/** 2^6: a 64th note. Larger powers aren't real meters. */
+const MAX_DENOMINATOR_POWER = 6;
+
 /** Parse a Standard MIDI File (type 0 or 1). */
 export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: MidiImportOptions = {}): MidiImport {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -63,9 +85,12 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
   if (bytes.length < 14 || tag(0) !== 'MThd') throw new MidiParseError('Not a MIDI file');
 
   const headerLen = dv.getUint32(4);
+  if (headerLen < 6 || 8 + headerLen > bytes.length) throw new MidiParseError('The file header is damaged');
   const format = dv.getUint16(8);
   const ntracks = dv.getUint16(10);
   const division = dv.getUint16(12);
+  if (format === 2) throw new MidiParseError('Format 2 MIDI files (separate patterns) are not supported');
+  if (format > 2) throw new MidiParseError('Unknown MIDI file format');
   if (division & 0x8000) throw new MidiParseError('SMPTE time division is not supported');
   const sourcePpq = division || 480;
   const scale = (t: number) => Math.round((t * ppq) / sourcePpq);
@@ -79,12 +104,15 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
   const notes: NoteInput[] = [];
   const trackNames: string[] = [];
   const tracks: MidiTrackT[] = [];
+  const skipped: MidiSkippedT = { controllers: 0, sustain: 0, pitchBends: 0, programChanges: 0, aftertouch: 0, sysex: 0 };
+  let isTruncated = false;
 
   let o = 8 + headerLen;
   for (let t = 0; t < ntracks && o + 8 <= bytes.length; t++) {
     const len = dv.getUint32(o + 4);
     const isTrack = tag(o) === 'MTrk';
     o += 8;
+    if (o + len > bytes.length) isTruncated = true;
     const end = Math.min(bytes.length, o + len);
     if (!isTrack) {
       o = end;
@@ -124,21 +152,38 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
 
     while (o < end) {
       tick += vlq();
+      if (o >= end) {
+        // A delta time with no event after it.
+        isTruncated = true;
+        break;
+      }
       let b = bytes[o];
       if (b & 0x80) {
         o++;
         if (b < 0xf0) status = b; // running status applies to channel messages only
       } else {
-        b = status; // running status: reuse the previous status byte
+        // Running status: reuse the previous status byte. A data byte before any status is damage.
+        if (!status) throw new MidiParseError('A track starts with a data byte instead of an event');
+        b = status;
       }
 
       if (b === 0xff) {
         const type = bytes[o++];
         const l = vlq();
+        if (o + l > end) {
+          isTruncated = true;
+          break;
+        }
         const d = bytes.subarray(o, o + l);
         o += l;
-        if (type === 0x51 && l === 3) tempo.push({ tick: scale(tick), bpm: Math.round((60_000_000 / ((d[0] << 16) | (d[1] << 8) | d[2])) * 100) / 100 });
-        else if (type === 0x58 && l >= 2) timeSignature.push({ tick: scale(tick), numerator: d[0], denominator: Math.pow(2, d[1]) });
+        const microsPerQuarter = l === 3 ? (d[0] << 16) | (d[1] << 8) | d[2] : 0;
+        if (type === 0x51 && microsPerQuarter > 0) {
+          // A tempo of 0 would make the bpm Infinity. Keep it inside the range Maddie can play.
+          const bpm = Math.round((60_000_000 / microsPerQuarter) * 100) / 100;
+          tempo.push({ tick: scale(tick), bpm: Math.max(MIN_BPM, Math.min(MAX_BPM, bpm)) });
+        } else if (type === 0x58 && l >= 2 && d[0] >= 1 && d[1] <= MAX_DENOMINATOR_POWER) {
+          timeSignature.push({ tick: scale(tick), numerator: d[0], denominator: Math.pow(2, d[1]) });
+        }
         else if (type === 0x59 && l === 2 && !key) {
           const sf = (d[0] << 24) >> 24;
           const major = SF_TO_MAJOR[sf] ?? 0;
@@ -158,17 +203,28 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
       }
       if (b === 0xf0 || b === 0xf7) {
         o += vlq(); // sysex
+        skipped.sysex++;
         continue;
       }
+      if (b > 0xf0) throw new MidiParseError('A track has a system message where a note event belongs');
 
       const kind = b & 0xf0;
       const ch = b & 0x0f;
-      if (kind === 0xc0 || kind === 0xd0) {
-        o += 1;
-        continue;
+      const dataBytes = kind === 0xc0 || kind === 0xd0 ? 1 : 2;
+      if (o + dataBytes > end) {
+        isTruncated = true;
+        break;
       }
       const d1 = bytes[o++];
-      const d2 = bytes[o++];
+      const d2 = dataBytes === 2 ? bytes[o++] : 0;
+      if (d1 > 0x7f || d2 > 0x7f) throw new MidiParseError('A note event has a value above 127');
+      if (kind === 0xc0) skipped.programChanges++;
+      else if (kind === 0xd0 || kind === 0xa0) skipped.aftertouch++;
+      else if (kind === 0xb0) {
+        skipped.controllers++;
+        if (d1 === 64) skipped.sustain++;
+      } else if (kind === 0xe0 && ((d2 << 7) | d1) !== 0x2000) skipped.pitchBends++;
+      if (dataBytes === 1) continue;
       if (kind === 0x90 && d2 > 0) {
         const k = (ch << 7) | d1;
         if (!open.has(k)) open.set(k, []);
@@ -202,5 +258,7 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
     trackNames,
     markers: markers.sort((a, b) => a.tick - b.tick),
     conductorEnd,
+    skipped,
+    isTruncated,
   };
 }

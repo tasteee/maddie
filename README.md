@@ -108,7 +108,7 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 
 **I/O & File Management**
 
-* Create/rename projects & in-browser project library (`localStorage` auto-save, search, cross-tab sync)
+* Create/rename projects & in-browser project library (IndexedDB auto-save with a localStorage fallback, search, cross-tab sync)
 * Export / import `.maddie` project files (full project state)
 * Local project folder integration (File System Access API: link/browse/save `.maddie` files directly to disk)
 * MIDI import, drag-and-drop import, & multi-file batch import (appends tracks)

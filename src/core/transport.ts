@@ -53,8 +53,35 @@ export class Transport {
   private timer: ReturnType<typeof setInterval> | null = null;
   private ctx: AudioContext | null = null;
   private sectionPlayback?: { end: Tick; ignoreLoop: boolean };
+  private startGate: (() => Promise<unknown> | void) | null = null;
+  /** The play request waiting on the start gate (sounds still loading), if any. */
+  private pendingStart: object | null = null;
 
   constructor(private editor: Editor) {}
+
+  /**
+   * Called each time playback is about to start. Return a promise to hold the start until it
+   * settles (for example, until the tracks' sounds have loaded), or nothing to start right away.
+   * Stop, or a second play/pause press, cancels a held start.
+   */
+  setStartGate(gate: (() => Promise<unknown> | void) | null) {
+    this.startGate = gate;
+  }
+
+  /** Play was pressed and is waiting on the start gate. */
+  get isStarting() {
+    return this.pendingStart !== null;
+  }
+
+  /** Drops a play request that is still waiting on the start gate. Returns whether there was one. */
+  cancelStart(): boolean {
+    if (!this.pendingStart) return false;
+    this.pendingStart = null;
+    // A take that was waiting to start ends with it, as a stop would end it.
+    this.editor.recorder.finish(this.stoppedAt);
+    this.emit();
+    return true;
+  }
 
   get audioContext(): AudioContext {
     if (!this.ctx) this.ctx = this.editor.audioContext ?? new AudioContext();
@@ -102,6 +129,17 @@ export class Transport {
     const ctx = this.audioContext;
     if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     if (this.playing) return;
+    const wait = this.startGate?.();
+    if (wait) {
+      // The newest request wins: a stop or another press while waiting cancels this one.
+      const request = {};
+      this.pendingStart = request;
+      this.emit();
+      await wait.catch(() => {});
+      if (this.pendingStart !== request) return;
+      this.pendingStart = null;
+      if (this.playing) return;
+    }
     const requested = from ?? this.stoppedAt;
     if (moveMarker && this.state === 'stopped') this.returnTo = requested;
     const loopStart = this.startInsideLoop(requested);
@@ -121,6 +159,7 @@ export class Transport {
   }
 
   pause() {
+    if (this.cancelStart()) return;
     if (this.state !== 'playing') return;
     this.stoppedAt = this.position;
     this.lastStop = this.stoppedAt;
@@ -132,6 +171,7 @@ export class Transport {
    * A second stop rewinds to the start.
    */
   stop() {
+    if (this.cancelStart()) return;
     if (this.state === 'stopped') {
       this.stoppedAt = 0;
       this.returnTo = 0;
@@ -147,6 +187,7 @@ export class Transport {
 
   /** Play from the first selected section or the marker. Stop returns to the marker. */
   toggle() {
+    if (this.cancelStart()) return;
     if (this.playing) return this.stop();
     const { sections } = this.editor;
     const section = sections.selected.size && sections.ranges().find(({ section }) => sections.selected.has(section.id));

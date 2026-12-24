@@ -108,7 +108,7 @@ export class MaddieEditor extends MaddieRoot {
           <maddie-empty-hint part="empty-hint" .onShowShortcuts=${this.toggleShortcuts}
             .onLoadDemo=${this.loadDemo ? this.onLoadDemo : undefined}></maddie-empty-hint>
           <maddie-silent-badge part="silent-badge"></maddie-silent-badge>
-          <z-toaster ${ref(styleEditorToast)} position="bottom-center" part="toast"></z-toaster>
+          <z-toaster ${ref(styleEditorToast)} position="bottom-end" part="toast"></z-toaster>
           <div class="lane-head" part="lane-head">
             <button type="button" class="lane-fold" aria-expanded=${isLaneOpen} aria-label=${laneToggleLabel} title=${laneToggleLabel + '   / + V'}
               @click=${this.toggleLane}>${icons.chevron}</button>

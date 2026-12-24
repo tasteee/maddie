@@ -25,7 +25,28 @@ const VIEWPORT_KEYS = new Set<keyof ViewState>(['scrollTick', 'scrollRow', 'pxPe
 
 type ProjectEntry = { id: string; file: MaddieProject };
 type ProjectShelf = { activeId: string; projects: ProjectEntry[] };
-type ProjectStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type ProjectStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** The library as a store keeps it, before each project is checked. */
+export type StoredShelf = { activeId: string; projects: { id: string; file: unknown }[] };
+
+/**
+ * A store that keeps the library as objects and saves in the background (see project-store.ts).
+ * It still takes the backup key through `getItem` and `setItem`.
+ */
+export interface ProjectLibraryStorage extends ProjectStorage {
+  /** The library, with a version that changes on every write here and every change from another tab. */
+  readLibrary(): { version: number; value: StoredShelf } | null;
+  writeLibrary(value: StoredShelf): void;
+  /** Whether the writes so far are saved. */
+  readonly state: 'saved' | 'saving' | 'error';
+  onStatus(listener: () => void): () => void;
+}
+
+const isLibraryStorage = (storage: ProjectStorage | null): storage is ProjectLibraryStorage =>
+  !!storage && typeof (storage as Partial<ProjectLibraryStorage>).writeLibrary === 'function';
+
+export type SaveStatusT = 'saving' | 'saved' | 'error';
 
 export class Projects {
   private projects = new Map<string, MaddieProject>();
@@ -41,11 +62,14 @@ export class Projects {
   private viewportSave?: ReturnType<typeof setTimeout>;
   private switching = false;
   private lastRaw?: string | null;
+  private lastVersion?: number;
   private lastShelf?: ProjectShelf;
   private readonly router: OutputRouter;
   private readonly midi: MidiInput;
   private readonly engine: Engine;
   storageError = '';
+  /** When the library was last saved in this browser, or null before the first save. */
+  savedAt: number | null = null;
 
   constructor(private readonly editor: Editor, private readonly storage: ProjectStorage | null) {
     this.router = OutputRouter.for(editor);
@@ -55,7 +79,7 @@ export class Projects {
     try { shelf = this.readShelf(); }
     catch { this.storageError = 'Saved projects could not be read.'; }
     for (const project of shelf?.projects ?? []) this.projects.set(project.id, project.file);
-    this.active = shelf?.activeId ?? createId();
+    this.active = shelf?.activeId || createId();
     if (!this.projects.has(this.active)) {
       this.projects.set(this.active, this.blank());
       this.dirty.add(this.active);
@@ -90,10 +114,36 @@ export class Projects {
       ({ source, portId } = this.router);
       this.schedule();
     });
+    if (isLibraryStorage(storage)) storage.onStatus(() => this.onLibraryStatus(storage));
+    if (shelf) this.savedAt = this.current.updatedAt ?? null;
     if (!shelf) this.flush();
   }
 
-  get isSaving() { return this.pendingSave; }
+  get isSaving() {
+    return this.pendingSave || (isLibraryStorage(this.storage) && this.storage.state === 'saving');
+  }
+
+  /** Whether the work in this tab is saved in this browser. */
+  get saveStatus(): SaveStatusT {
+    if (this.storageError) return 'error';
+    return this.isSaving ? 'saving' : 'saved';
+  }
+
+  /** Background saves report here: a failure is shown once, and a later success clears it. */
+  private onLibraryStatus(storage: ProjectLibraryStorage) {
+    if (storage.state === 'error') this.reportStorageError();
+    if (storage.state === 'saved') {
+      this.storageError = '';
+      this.savedAt = Date.now();
+    }
+    this.notify();
+  }
+
+  private reportStorageError() {
+    if (this.storageError) return;
+    this.storageError = 'Browser storage is unavailable or full. Export a .maddie file to keep a copy.';
+    this.engine.toast(this.storageError, 'error');
+  }
   get activeId() { return this.active; }
   get current() { return this.projects.get(this.active)!; }
   get entries(): ProjectEntry[] {
@@ -173,6 +223,7 @@ export class Projects {
     const isCurrent = id === this.active;
     if (isCurrent) {
       releaseAll(this.editor);
+      this.editor.transport.cancelStart();
       this.midi.resetPerformance();
       this.editor.stopChord();
       this.editor.recorder.stop();
@@ -362,16 +413,24 @@ export class Projects {
       // Another tab may have deleted this tab's project. Don't point the library at a missing one.
       const activeId = projects.has(this.active) ? this.active : shelf?.activeId ?? this.active;
       const next = { activeId, projects: [...projects].map(([id, file]) => ({ id, file })) };
-      const json = JSON.stringify(next);
       if (!this.storage) throw new Error('Storage unavailable');
-      if (json !== this.lastRaw) this.storage.setItem(PROJECT_STORAGE_KEY, json);
-      this.lastRaw = json;
+      const isLibrary = isLibraryStorage(this.storage);
+      if (isLibrary) {
+        // Saves in the background. `onLibraryStatus` hears whether it worked.
+        (this.storage as ProjectLibraryStorage).writeLibrary(next);
+        this.lastVersion = (this.storage as ProjectLibraryStorage).readLibrary()?.version;
+      } else {
+        const json = JSON.stringify(next);
+        if (json !== this.lastRaw) this.storage.setItem(PROJECT_STORAGE_KEY, json);
+        this.lastRaw = json;
+        this.savedAt = Date.now();
+      }
       this.lastShelf = next;
       if (isWritingActive) this.stored = this.current;
       this.dirty.clear();
       this.deleted.clear();
       this.refreshLibrary();
-      if (this.storageError) {
+      if (this.storageError && !isLibrary) {
         this.storageError = '';
         this.notify();
       }
@@ -379,10 +438,7 @@ export class Projects {
       emitEvents();
       return true;
     } catch {
-      if (!this.storageError) {
-        this.storageError = 'Browser storage is unavailable or full. Export a .maddie file to keep a copy.';
-        this.engine.toast(this.storageError, 'error');
-      }
+      this.reportStorageError();
       this.notify();
       emitEvents();
       return false;
@@ -423,6 +479,7 @@ export class Projects {
 
   private switchTo(id: string, file: MaddieProject) {
     releaseAll(this.editor);
+    this.editor.transport.cancelStart();
     this.midi.resetPerformance();
     this.editor.stopChord();
     this.editor.recorder.stop();
@@ -492,14 +549,34 @@ export class Projects {
   }
 
   private readShelf(): ProjectShelf | undefined {
-    const raw = this.storage?.getItem(PROJECT_STORAGE_KEY) ?? null;
+    const storage = this.storage;
+    if (isLibraryStorage(storage)) {
+      const stored = storage.readLibrary();
+      if (!stored) {
+        this.lastVersion = undefined;
+        this.lastShelf = undefined;
+        return;
+      }
+      if (stored.version === this.lastVersion) return this.lastShelf;
+      const shelf = this.checkShelf(stored.value, () => JSON.stringify(stored.value));
+      this.lastVersion = stored.version;
+      return this.lastShelf = shelf;
+    }
+    const raw = storage?.getItem(PROJECT_STORAGE_KEY) ?? null;
     if (raw === this.lastRaw) return this.lastShelf;
     if (!raw) {
       this.lastRaw = raw;
       this.lastShelf = undefined;
       return;
     }
-    const value = JSON.parse(raw) as Partial<ProjectShelf> | null;
+    const shelf = this.checkShelf(JSON.parse(raw), () => raw);
+    this.lastRaw = raw;
+    return this.lastShelf = shelf;
+  }
+
+  /** Checks each saved project. `raw` gives the library's text, for the backup. */
+  private checkShelf(input: unknown, raw: () => string): ProjectShelf {
+    const value = input as Partial<ProjectShelf> | null;
     if (!value || typeof value.activeId !== 'string' || !Array.isArray(value.projects)) throw new Error('Invalid project library');
     // One bad project must not take the whole library with it. Skip it, say why, keep a copy.
     const projects: ProjectEntry[] = [];
@@ -514,10 +591,9 @@ export class Projects {
         console.error('Maddie: skipped a saved project that failed validation.', entry?.id, (error as Error).message);
       }
     }
-    if (hasRejected) this.keepBackup(raw);
+    if (hasRejected) this.keepBackup(raw());
     if (new Set(projects.map((project) => project.id)).size !== projects.length) throw new Error('Duplicate project identifier');
-    this.lastRaw = raw;
-    return this.lastShelf = { activeId: value.activeId, projects };
+    return { activeId: value.activeId, projects };
   }
 
   // The next save rewrites the library without the skipped projects, so keep the original once.

@@ -23,6 +23,7 @@ import projectStyles from './project-menu.css?raw';
 import { formatRelativeTime, relativeTimeRefreshMs } from './relative-time';
 
 type PopoverT = HTMLElement & { isOpen: boolean };
+const SAVING_NOTE_DELAY_MS = 600;
 type SearchInputT = HTMLElement & { focus: () => void };
 type ProjectEntryT = Projects['entries'][number];
 
@@ -65,6 +66,8 @@ export class MaddieProjectMenu extends LitElement {
   @state() private conflictsDialogOpen = false;
   @state() private avatarBroken = false;
   private restoredFolder = false;
+  private savingSince: number | null = null;
+  private savingCheck?: ReturnType<typeof setTimeout>;
   private folderSources = new Map<string, string>();
   private unsubscribeProjects?: () => void;
   private timeRefresh?: ReturnType<typeof setTimeout>;
@@ -81,6 +84,7 @@ export class MaddieProjectMenu extends LitElement {
     this.unsubscribeCloud?.();
     this.unsubscribeAttention?.();
     clearTimeout(this.timeRefresh);
+    clearTimeout(this.savingCheck);
     super.disconnectedCallback();
   }
 
@@ -495,6 +499,44 @@ export class MaddieProjectMenu extends LitElement {
     }
   };
 
+  /**
+   * A small, always-visible note by the project name that says whether the work is saved,
+   * so nobody has to open the menu to find out. The menu's status line has the details.
+   */
+  private renderSaveNote = (projects: Projects) => {
+    const status = this.visibleSaveStatus(projects.saveStatus);
+    const savedAt = projects.savedAt;
+    const time = savedAt ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(savedAt)) : '';
+    const cloud = this.cloud;
+    const isSignedIn = cloud?.authState === 'signed-in';
+    const where = isSignedIn ? 'in this browser and synced to your Google account' : 'in this browser';
+    const detail = status === 'error'
+      ? "Couldn't save in this browser. Export a .maddie file to keep a copy."
+      : status === 'saving'
+        ? 'Saving in this browser…'
+        : `Saved ${where}${time ? ' at ' + time : ''}`;
+    const label = status === 'error' ? 'Not saved' : status === 'saving' ? 'Saving…' : 'Saved';
+    return html`<span class="save-note" data-status=${status} role="status" title=${detail} aria-label=${detail}>
+      ${status === 'saved' ? icons.check : status === 'error' ? icons.alert : nothing}<span class="save-note-text">${label}</span>
+    </span>`;
+  };
+
+  /** Most saves finish at once. Show "Saving…" only for one that takes a moment, so the note doesn't flicker. */
+  private visibleSaveStatus(status: Projects['saveStatus']): Projects['saveStatus'] {
+    if (status !== 'saving') {
+      this.savingSince = null;
+      clearTimeout(this.savingCheck);
+      return status;
+    }
+    const now = Date.now();
+    this.savingSince ??= now;
+    const waited = now - this.savingSince;
+    if (waited >= SAVING_NOTE_DELAY_MS) return 'saving';
+    clearTimeout(this.savingCheck);
+    this.savingCheck = setTimeout(() => this.requestUpdate(), SAVING_NOTE_DELAY_MS - waited);
+    return 'saved';
+  }
+
   private renderAttentionBanner = () => {
     const cloud = this.cloud;
     if (!cloud) return nothing;
@@ -631,7 +673,7 @@ export class MaddieProjectMenu extends LitElement {
 
     return html`<z-alert-dialog
       .isOpen=${true}
-      heading=${`Delete "${target.name}"?`}
+      heading="Delete project?"
       description=${description}
       confirmLabel="Delete"
       cancelLabel="Cancel"
@@ -757,6 +799,7 @@ export class MaddieProjectMenu extends LitElement {
       </z-button>
       <div class="panel">${panel}</div>
     </z-popover>
+    ${this.renderSaveNote(projects)}
     ${this.renderDeleteDialog()}
     ${this.renderUploadsDialog()}
     ${this.renderConflictsDialog(projects)}`;

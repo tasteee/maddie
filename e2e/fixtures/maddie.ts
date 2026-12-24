@@ -1,6 +1,7 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { SESSION_STORAGE_KEY } from '../../src/app/maddie-cloud';
 import { PROJECT_STORAGE_KEY } from '../../src/app/projects';
+import { LIBRARY_DB_NAME, LIBRARY_META_STORE, LIBRARY_PROJECTS_STORE } from '../../src/app/project-store';
 import type { MaddieProject } from '../../src/app/project-file';
 import {
   DEFAULT_TEST_TOKEN,
@@ -112,6 +113,39 @@ export class MaddiePage {
 
   async readLocalStorage(key: string): Promise<string | null> {
     return this.page.evaluate((k) => localStorage.getItem(k), key);
+  }
+
+  /**
+   * The saved project library as JSON in the old `maddie.projects.v1` shape. Read from IndexedDB,
+   * where the app keeps it, or from localStorage when the browser has no IndexedDB.
+   */
+  async readProjectLibrary(): Promise<string | null> {
+    return this.page.evaluate(async ({ name, projectsStore, metaStore, legacyKey }) => {
+      const databases = await indexedDB.databases?.() ?? [];
+      if (!databases.some((db) => db.name === name)) return localStorage.getItem(legacyKey);
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const read = <T>(store: string, all: (s: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+        const request = all(db.transaction(store, 'readonly').objectStore(store));
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const ids = (await read(projectsStore, (s) => s.getAllKeys())).map(String);
+      const files = await read(projectsStore, (s) => s.getAll());
+      const metaKeys = (await read(metaStore, (s) => s.getAllKeys())).map(String);
+      const metaValues = await read(metaStore, (s) => s.getAll());
+      db.close();
+      const meta = new Map(metaKeys.map((key, index) => [key, metaValues[index]]));
+      if (!ids.length && !meta.has('activeId')) return null;
+      const order = (meta.get('order') as string[] | undefined) ?? ids;
+      const byId = new Map(ids.map((id, index) => [id, files[index]]));
+      const projects = [...order.filter((id) => byId.has(id)), ...ids.filter((id) => !order.includes(id))]
+        .map((id) => ({ id, file: byId.get(id) }));
+      return JSON.stringify({ activeId: meta.get('activeId'), projects });
+    }, { name: LIBRARY_DB_NAME, projectsStore: LIBRARY_PROJECTS_STORE, metaStore: LIBRARY_META_STORE, legacyKey: PROJECT_STORAGE_KEY });
   }
 }
 
