@@ -23,6 +23,12 @@ test.describe('track tab overflow', () => {
     const startEdge = page.locator('maddie-tracks .edge-start');
     const endEdge = page.locator('maddie-tracks .edge-end');
     const scrollLeft = () => strip.evaluate((el) => el.scrollLeft);
+    // Caret clicks smooth-scroll, so read positions only once the strip has stopped moving.
+    const settle = () => expect.poll(async () => {
+      const before = await scrollLeft();
+      await page.waitForTimeout(150);
+      return before === (await scrollLeft());
+    }).toBe(true);
 
     await expect.poll(() => strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await strip.evaluate((el) => el.scrollTo({ left: 0 }));
@@ -39,6 +45,7 @@ test.describe('track tab overflow', () => {
     await strip.evaluate((el) => el.scrollTo({ left: 0 }));
     await expect(startEdge).not.toHaveAttribute('data-visible', '');
     for (let click = 0; click < 2; click += 1) {
+      await settle();
       const hiddenIndex = await strip.evaluate((el) => {
         const bounds = el.getBoundingClientRect();
         const edge = el.parentElement!.querySelector<HTMLElement>('.edge-end')!.offsetWidth;
@@ -56,8 +63,13 @@ test.describe('track tab overflow', () => {
     }
 
     // The start caret walks back to the first tab, then its fade goes away.
+    // Clicking mid-scroll could land just as the fade hides at the start, so wait for each scroll to finish.
+    await settle();
     await expect(startEdge).toHaveAttribute('data-visible', '');
-    for (let click = 0; click < 20 && (await scrollLeft()) > 0; click += 1) {
+    for (let click = 0; click < 20; click += 1) {
+      await settle();
+      const isShowing = (await startEdge.getAttribute('data-visible')) !== null;
+      if (!isShowing) break;
       const before = await scrollLeft();
       await startEdge.click();
       await expect.poll(scrollLeft).toBeLessThan(before);
