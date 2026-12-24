@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEditor, type Note } from '../src/core';
 import { Engine } from '../src/engine/engine';
 import { actions } from '../src/engine/keymap';
@@ -8,6 +8,10 @@ const note = (id: string, start: number, duration = 480): Note => ({ id, start, 
 
 // #72: Ctrl+D on a selection whose copy lands off-screen scrolls the view to the copy.
 describe('duplicate reveals the copy', () => {
+  // The engine schedules redraws with requestAnimationFrame, which Node doesn't have.
+  beforeEach(() => vi.stubGlobal('requestAnimationFrame', () => 0));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('scrolls to a copy that lands past the right edge', () => {
     const ed = createEditor({ doc: { ppq: 480, tracks: [{ id: 't', notes: [note('a', 0), note('b', 15 * bar, 480)] }] } });
     Engine.for(ed).viewport = { width: 800, height: 400 };
