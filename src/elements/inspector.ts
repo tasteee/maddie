@@ -133,7 +133,7 @@ export class MaddieVelocityControls extends SelectionControls {
     this.track(editor.on('selection', update), editor.on('change', update), editor.on('tracks', update), editor.on('view', update));
   }
 
-  protected vel(v: number) {
+  private vel(v: number) {
     return this.velocityDisplay === 'midi' ? toMidiVelocity(v) : Math.round(v * 100);
   }
 
@@ -317,9 +317,10 @@ export class MaddieInspector extends SelectionControls {
   /** The velocity new notes get, so a remembered default is never a surprise. */
   private renderNewNoteVelocity(ed: Editor) {
     const tip = `Velocity for new notes. ${altKeyLabel}-click a note to use its velocity, or ${altKeyLabel}-drag a note to change it.`;
+    const velocity = toMidiVelocity(ed.view.noteVelocity);
     return html`<z-tooltip content=${tip} placement="top"
-      ><z-badge class="new-velocity" size="sm" aria-label=${`New notes velocity ${this.vel(ed.view.noteVelocity)}`}
-        >New notes · ${this.vel(ed.view.noteVelocity)}</z-badge
+      ><z-badge class="new-velocity" size="sm" aria-label=${`New notes velocity ${velocity}`}
+        >New notes · ${velocity}</z-badge
       ></z-tooltip
     >`;
   }
