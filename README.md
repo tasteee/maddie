@@ -57,12 +57,12 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 * Grid-aligned (`←`/`→`), sub-grid (`Ctrl/⌘+←`/`→`), and ultra-fine (`Ctrl/⌘+Shift+←`/`→`, down to `1/64`) note nudging
 * Transpose selection by step (`↑`/`↓`) or octave (`Shift+↑`/`↓`) respecting scale lock and fold rows
 * Stretch / halve / double selection timing (`×½` and `×2`; `Alt+Shift+←`/`→`)
-* Legato (`N+L` or inspector button)
+* Legato (`N+L` or the Notes bar button)
 * Strum tool (`Down`/`Up`, `0–100%` amount)
-* Mute / unmute individual notes (`0` or inspector button)
+* Mute / unmute individual notes (`0` or the Notes bar button)
 * Per-note velocity editor with freehand velocity painting
 * Right-click vertical drag on notes to adjust velocity
-* Ableton-style velocity: `Alt/⌥+drag` a note up or down to change its velocity, `Alt/⌥+click` a note to use its velocity for new notes; the inspector shows the velocity new notes get
+* Ableton-style velocity: `Alt/⌥+drag` a note up or down to change its velocity, `Alt/⌥+click` a note to use its velocity for new notes; the Notes bar shows the velocity new notes get
 * Velocity lane: pressing a stem selects and plays its note, releasing a drag plays the new velocity, and the up/down cursor shows only over stems
 * Direct numeric velocity entry (`80` or range `50-70`) & keyboard nudge (`Alt+↑`/`↓`)
 * Velocity ramp tool (linear crescendo/decrescendo or chord pitch ramp)

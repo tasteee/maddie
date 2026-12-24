@@ -119,7 +119,7 @@ export class MaddieEditor extends MaddieRoot {
           <maddie-velocity-lane part="velocity-lane"></maddie-velocity-lane>
           <maddie-chords part="chords"></maddie-chords>
         </div>
-        <slot name="inspector"><maddie-inspector part="inspector"></maddie-inspector></slot>
+        <slot name="inspector"></slot>
         <slot name="footer"></slot>
       </div>
       <maddie-toggle-palette></maddie-toggle-palette>

@@ -243,6 +243,14 @@ describe('editor', () => {
     ed.undo();
     expect(ed.getNote(notes[0].id)!.start).toBe(960);
   });
+
+  it('humanize never moves notes before the floor it is given', () => {
+    const ed = createEditor();
+    const notes = ed.commands.add([note(60, 960), note(62, 970), note(64, 1200)]);
+    // Every jitter pulls as early as it can.
+    ed.commands.humanize(undefined, { timing: 60, earliest: 960, random: () => 0 });
+    expect(notes.map((n) => ed.getNote(n.id)!.start)).toEqual([960, 960, 1140]);
+  });
 });
 
 describe('velocity range', () => {

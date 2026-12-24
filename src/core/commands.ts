@@ -234,12 +234,18 @@ export class Commands {
    * Random nudges to timing and velocity, so programmed parts feel played.
    * `timing` is the max offset in ticks; `velocity` the max offset (0–1).
    */
-  humanize(ids?: Ids, { timing = 0, velocity = 0, random = Math.random }: { timing?: Tick; velocity?: number; random?: () => number } = {}, opts?: TransactOptions) {
+  /** Random nudges to start and velocity. `earliest` is a floor no note moves before (a section or bar start). */
+  humanize(
+    ids?: Ids,
+    { timing = 0, velocity = 0, earliest = 0, random = Math.random }: { timing?: Tick; velocity?: number; earliest?: Tick; random?: () => number } = {},
+    opts?: TransactOptions,
+  ) {
     const jitter = () => random() * 2 - 1;
     this.update(
       this.notesOf(ids).map((n) => ({
         id: n.id,
-        start: Math.max(0, Math.round(n.start + jitter() * timing)),
+        // A note already before the floor never gets pushed later by it.
+        start: Math.max(Math.min(earliest, n.start), 0, Math.round(n.start + jitter() * timing)),
         velocity: clampVelocity(n.velocity + jitter() * velocity),
       })),
       'Humanize',
