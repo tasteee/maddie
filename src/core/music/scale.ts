@@ -7,8 +7,10 @@ export interface ScaleDef {
 }
 
 type EditorScaleAliasT = 'harmonic' | 'melodic' | 'major-pentatonic' | 'pentatonic';
+/** Old ids that now point at another scale. Kept so saved projects still load. */
+type LegacyScaleIdT = 'balinese';
 
-const definitions: Record<Exclude<ScaleId, EditorScaleAliasT>, ScaleDef> = {
+const definitions: Record<Exclude<ScaleId, EditorScaleAliasT | LegacyScaleIdT>, ScaleDef> = {
   major: { name: 'Major', intervals: [0, 2, 4, 5, 7, 9, 11] },
   minor: { name: 'Minor', intervals: [0, 2, 3, 5, 7, 8, 10] },
   dorian: { name: 'Dorian', intervals: [0, 2, 3, 5, 7, 9, 10] },
@@ -35,8 +37,8 @@ const definitions: Record<Exclude<ScaleId, EditorScaleAliasT>, ScaleDef> = {
   "hirajoshi": { name: "Hirajoshi", intervals: [0, 2, 3, 7, 8] },
   "in-sen": { name: "In sen", intervals: [0, 1, 5, 7, 10] },
   "iwato": { name: "Iwato", intervals: [0, 1, 5, 6, 10] },
-  "pelog": { name: "Pelog", intervals: [0, 1, 3, 7, 8] },
-  "balinese": { name: "Balinese", intervals: [0, 1, 3, 7, 8] },
+  // Pelog selisir, the five-note form also sold as "Balinese". One scale, so one entry.
+  "pelog": { name: "Pelog (Balinese)", intervals: [0, 1, 3, 7, 8] },
   "chinese": { name: "Chinese", intervals: [0, 4, 6, 7, 11] },
   "lydian-dominant": { name: "Lydian dominant", intervals: [0, 2, 4, 6, 7, 9, 10] },
   "super-locrian": { name: "Super locrian", intervals: [0, 1, 3, 4, 6, 8, 10] },
@@ -57,16 +59,23 @@ const EDITOR_SCALE_ALIASES: Record<EditorScaleAliasT, ScaleId> = {
   pentatonic: 'minorPentatonic',
 };
 
+const LEGACY_SCALE_IDS: Record<LegacyScaleIdT, ScaleId> = {
+  balinese: 'pelog',
+};
+
 export const SCALES: Record<ScaleId, ScaleDef> = {
   ...definitions,
   harmonic: { ...definitions.harmonicMinor, name: 'Harmonic minor' },
   melodic: { ...definitions.melodicMinor, name: 'Melodic minor' },
   'major-pentatonic': { ...definitions.majorPentatonic, name: 'Major pentatonic' },
   pentatonic: definitions.minorPentatonic,
+  balinese: definitions.pelog,
 };
 
-export const getEditorScaleId = (id: ScaleId): ScaleId =>
-  (Object.keys(EDITOR_SCALE_ALIASES) as EditorScaleAliasT[]).find((alias) => EDITOR_SCALE_ALIASES[alias] === id) ?? id;
+export const getEditorScaleId = (id: ScaleId): ScaleId => {
+  const current = LEGACY_SCALE_IDS[id as LegacyScaleIdT] ?? id;
+  return (Object.keys(EDITOR_SCALE_ALIASES) as EditorScaleAliasT[]).find((alias) => EDITOR_SCALE_ALIASES[alias] === current) ?? current;
+};
 
 export const EDITOR_SCALE_IDS = [
   "major",
@@ -96,7 +105,6 @@ export const EDITOR_SCALE_IDS = [
   "in-sen",
   "iwato",
   "pelog",
-  "balinese",
   "chinese",
   "lydian-dominant",
   "super-locrian",
