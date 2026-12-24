@@ -32,6 +32,8 @@ export const icons = {
   rowsShorter: icon(svg`<path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3-3-3 3"/><path d="m15 5-3 3-3-3"/>`),
   play: icon16Solid(svg`<path d="M5 3.2v9.6c0 .5.5.8.9.5l7.4-4.8c.4-.2.4-.8 0-1L5.9 2.7c-.4-.3-.9 0-.9.5z"/>`),
   pause: icon16Solid(svg`<rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/>`),
+  /** Solid square sized to sit beside `play` on the transport button. */
+  stopSolid: icon16Solid(svg`<rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/>`),
   stop: icon(svg`<rect width="18" height="18" x="3" y="3" rx="2"/>`),
   loop: icon16(svg`<path d="M3 7.5V6.5a2 2 0 0 1 2-2h7.5"/><path d="M10.5 2.5l2 2-2 2"/><path d="M13 8.5v1a2 2 0 0 1-2 2H3.5"/><path d="M5.5 13.5l-2-2 2-2"/>`),
   undo: icon16(svg`<path d="M6 4L3 7l3 3"/><path d="M3 7h6.5a3.5 3.5 0 0 1 0 7H8"/>`),

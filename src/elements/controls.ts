@@ -625,8 +625,9 @@ export class MaddieTransport extends ControlElement {
     const transport = ed.transport;
     const recorder = ed.recorder;
     const isPlaying = transport.playing;
+    // Pressing it while playing stops and returns to the marker, so it shows a stop square, not pause bars.
     const playLabel = isPlaying ? 'Stop' : 'Play';
-    const playIcon = isPlaying ? icons.pause : icons.play;
+    const playIcon = isPlaying ? icons.stopSolid : icons.play;
     const togglePlay = () => {
       transport.toggle();
     };
