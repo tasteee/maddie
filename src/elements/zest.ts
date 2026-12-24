@@ -8,6 +8,7 @@ import '@tasteee/zest/z-button-group';
 import '@tasteee/zest/z-input';
 import '@tasteee/zest/z-kbd';
 import '@tasteee/zest/z-number-input';
+import '@tasteee/zest/z-number-range-input';
 import '@tasteee/zest/z-popover';
 import '@tasteee/zest/z-select';
 import '@tasteee/zest/z-separator';
