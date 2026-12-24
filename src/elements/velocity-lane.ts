@@ -4,6 +4,7 @@ import { chordLevelAt, createId, levelChords, pitchRangeChords, type ChordRegion
 import type { Engine } from '../engine/engine';
 import { clamp } from '../engine/ease';
 import { handleWheel } from '../engine/interact';
+import { velocityStemAt } from '../engine/velocity-hit';
 import { withAlpha } from '../engine/theme';
 import { CanvasElement } from './canvas-element';
 import { drawTimeGrid, noteFill, playingFlash, resolveTrackColor } from './paint';
@@ -13,8 +14,8 @@ const PAD_TOP = 10;
 const PAD_BOTTOM = 4;
 
 /**
- * Velocity stems. Drag a stem to set it (all selected move together).
- * Drag across empty space to paint velocities.
+ * Velocity stems. Press a stem to select and hear its note; drag it to set it (all selected
+ * move together), and hear the new velocity on release. Drag across empty space to paint velocities.
  */
 @customElement('maddie-velocity-lane')
 export class MaddieVelocityLane extends CanvasElement {
@@ -24,7 +25,7 @@ export class MaddieVelocityLane extends CanvasElement {
       :host {
         height: var(--_lane-height);
         background: var(--_row-white);
-        cursor: ns-resize;
+        cursor: default;
       }
     `,
   ];
@@ -34,9 +35,12 @@ export class MaddieVelocityLane extends CanvasElement {
     this.addEventListener('pointerdown', this.onDown);
     this.addEventListener('pointermove', (e) => {
       if (e.buttons) return;
-      this.engine?.setHover(this.hit(this.local(e).x)?.id ?? null);
+      this.updateHover(e);
     });
-    this.addEventListener('pointerleave', () => this.engine?.setHover(null));
+    this.addEventListener('pointerleave', () => {
+      this.engine?.setHover(null);
+      this.setCursor('default');
+    });
     this.addEventListener('wheel', (e) => this.ed && handleWheel(this.ed, e, this.local(e).x, 0, { vertical: false }), {
       passive: false,
     });
@@ -51,20 +55,42 @@ export class MaddieVelocityLane extends CanvasElement {
     return clamp(1 - (y - PAD_TOP) / (this.height - PAD_TOP - PAD_BOTTOM), 0, 1);
   }
 
-  private hit(x: number): Note | null {
+  /** The stem under the pointer: on its dot or its line, not the empty lane above it. */
+  private hit(x: number, y: number): Note | null {
     const ed = this.ed!;
     const v = ed.view;
     const notes = this.engine!.visibleNotes(v.scrollTick + (x - 6) / v.pxPerTick, v.scrollTick + (x + 6) / v.pxPerTick);
-    let best: Note | null = null;
-    let bestD = 7;
-    for (const n of notes) {
-      const d = Math.abs(this.x(n.start) - x) - (ed.isNoteSelected(n.id) ? 0.5 : 0);
-      if (d < bestD) {
-        bestD = d;
-        best = n;
-      }
-    }
-    return best;
+    const span = this.height - PAD_TOP - PAD_BOTTOM;
+    const stems = notes.map((n) => ({
+      item: n,
+      x: this.x(n.start),
+      top: PAD_TOP + span * (1 - n.velocity),
+      bottom: this.height - PAD_BOTTOM,
+      isSelected: ed.isNoteSelected(n.id),
+    }));
+    return velocityStemAt(stems, x, y);
+  }
+
+  private setCursor(cursor: string) {
+    if (this.style.cursor !== cursor) this.style.cursor = cursor;
+  }
+
+  /** Hover a stem (or a chord knob): highlight it, and show the up/down cursor only where there is something to drag. */
+  private updateHover(e: PointerEvent) {
+    const ed = this.ed;
+    if (!ed || !this.engine) return;
+    const { x, y } = this.local(e);
+    const hit = this.hit(x, y);
+    this.engine.setHover(hit?.id ?? null);
+    const isDraggable = ed.chordRegions ? !!this.chordKnobAt(x, y) : !!hit;
+    this.setCursor(isDraggable ? 'ns-resize' : 'default');
+  }
+
+  /** Play a note at a velocity, if its track can be heard. */
+  private audition(note: Note, velocity: number) {
+    const ed = this.ed;
+    if (!ed || note.muted || velocity <= 0 || !ed.isTrackAudible(ed.activeTrackId)) return;
+    ed.audition(note.pitch, velocity);
   }
 
   /** While a chord-velocity drag runs: the chords as they'd be, so the lines follow the pointer. */
@@ -110,6 +136,7 @@ export class MaddieVelocityLane extends CanvasElement {
     this.setPointerCapture(e.pointerId);
     const { x, y } = this.local(e);
     const grabbed = this.chordKnobAt(x, y);
+    if (grabbed) this.setCursor('ns-resize');
     const changed = new Map<string, ChordRegion>();
     let update: (ev: PointerEvent) => void;
 
@@ -150,10 +177,11 @@ export class MaddieVelocityLane extends CanvasElement {
       update(ev);
       preview();
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
       this.removeEventListener('pointermove', move);
       this.removeEventListener('pointerup', up);
       this.removeEventListener('pointercancel', up);
+      this.updateHover(ev);
       this.draggedChords = undefined;
       engine.clearPreview();
       if (changed.size) ed.chordTrack.commitChanged([...changed.values()], 'Chord velocity');
@@ -171,12 +199,15 @@ export class MaddieVelocityLane extends CanvasElement {
     this.setPointerCapture(e.pointerId);
     const gestureId = createId();
     const { x, y } = this.local(e);
-    const hit = this.hit(x);
+    const hit = this.hit(x, y);
     const changed = new Map<string, Note>();
     let update: (ev: PointerEvent) => void;
 
     if (hit) {
-      // Drag one stem; selected stems follow relatively.
+      // Select the note (in sync with the piano roll) and hear it. Drag it; selected stems follow relatively.
+      if (!ed.isNoteSelected(hit.id)) ed.select([hit.id], e.shiftKey ? 'add' : 'replace');
+      this.audition(hit, hit.velocity);
+      this.setCursor('ns-resize');
       const group = ed.isNoteSelected(hit.id) ? ed.selectedNotes : [hit];
       const delta = this.valueAt(y) - hit.velocity;
       update = (ev) => {
@@ -203,14 +234,28 @@ export class MaddieVelocityLane extends CanvasElement {
     }
     update(e);
 
-    const move = (ev: PointerEvent) => update(ev);
-    const up = () => {
+    let hasMoved = false;
+    const move = (ev: PointerEvent) => {
+      hasMoved = true;
+      update(ev);
+    };
+    const up = (ev: PointerEvent) => {
       this.removeEventListener('pointermove', move);
       this.removeEventListener('pointerup', up);
       this.removeEventListener('pointercancel', up);
-      if (changed.size) ed.commands.update([...changed.values()].map(({ id, velocity }) => ({ id, velocity })), 'Change velocity', { gestureId });
-      if (hit && changed.has(hit.id)) ed.setView({ noteVelocity: changed.get(hit.id)!.velocity });
+      const isCancelled = ev.type === 'pointercancel';
+      // A plain click on a stem only selects and plays it: nothing to commit.
+      const isEdit = changed.size > 0 && (!hit || hasMoved);
+      if (isEdit) ed.commands.update([...changed.values()].map(({ id, velocity }) => ({ id, velocity })), 'Change velocity', { gestureId });
+      const newVelocity = hit ? changed.get(hit.id)?.velocity : undefined;
+      if (hit && newVelocity !== undefined) {
+        ed.setView({ noteVelocity: newVelocity });
+        // Hear the result of a drag (a plain click already played the note on press).
+        const isDragResult = hasMoved && !isCancelled && newVelocity !== hit.velocity;
+        if (isDragResult) this.audition(hit, newVelocity);
+      }
       engine.clearPreview();
+      this.updateHover(ev);
     };
     this.addEventListener('pointermove', move);
     this.addEventListener('pointerup', up);

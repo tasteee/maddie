@@ -206,7 +206,7 @@ snap(tick, { grid, mode, timeSig, ppq }) → Tick
 
 - **Snap modes:** `off`, `grid` (absolute), `relative` (keeps a note's offset from the grid when moving), `magnetic` (snaps only within N px).
 - **`auto` grid** picks the finest division with ≥ ~12px between lines at the current zoom. Lines fade, not pop (see §8).
-- **Temporary bypass:** hold `Alt` while dragging.
+- **Temporary bypass:** hold `Alt` while dragging. (Pressing `Alt` before grabbing a note body edits velocity instead; see Hit zones.)
 - Grid is **time-signature aware** (bar lines follow the time sig map).
 - Swing lives on quantize, not on the grid.
 
@@ -305,7 +305,8 @@ idle ──down──▶ pressed ──move>3px──▶ dragging:{move|resizeSt
 - Note body → move
 - Left/right edge (6px, min 1/3 of note width) → resize
 - Empty space → marquee. Double-click empty space adds a note; double-click a note deletes it.
-- Right-drag a note up or down → velocity (the whole selection if the note is selected). Right-click never deletes. `Alt` is reserved for snap bypass.
+- Right-drag, or `Alt`-drag (`⌥` on Mac), a note up or down → velocity (the whole selection if the note is selected). The note plays on press and at its new velocity on release, and that velocity becomes the one for new notes. Right-click never deletes.
+- `Alt`-click a note (no drag) → its velocity becomes the one for new notes, as in Ableton. The inspector always shows the velocity new notes get. (`Cmd`/`Ctrl`-drag stays duplicate, so Mac uses `⌥`, not Ableton's `⌘`.)
 
 **No tool modes.** One pointer behavior does everything: drag to select, move or resize; double-click to add or delete; `Delete`/`Backspace` deletes the selection; right-drag changes velocity.
 
@@ -314,7 +315,7 @@ Pointer Events + `setPointerCapture`. **Desktop first:** mouse, trackpad (pinch 
 **Smart defaults that make it feel premium:**
 - New notes inherit the **last used length and velocity**.
 - Drag a selection by one note → all move together, relative offsets kept.
-- `Shift` constrains drag to one axis. `Alt` bypasses snap. `Cmd/Ctrl`+drag duplicates.
+- `Shift` constrains drag to one axis. `Alt` bypasses snap once a drag is under way. `Cmd/Ctrl`+drag duplicates.
 - Auto-scroll when dragging near edges, speed scales with distance.
 - Audition the pitch on place / pitch change (debounced, via the output).
 
