@@ -531,6 +531,35 @@ describe('transport', () => {
     }
   });
 
+  it('chases notes that start just before the loop on every pass', async () => {
+    vi.useFakeTimers();
+    const audioContext = { currentTime: 1, state: 'running', outputLatency: 0, resume: async () => {} };
+    const played: number[] = [];
+    const ed = createEditor({
+      audioContext: audioContext as unknown as AudioContext,
+      doc: { tempo: [{ tick: 0, bpm: 120 }] },
+      output: { noteOn: (e) => played.push(e.note.pitch), noteOff: () => {}, allNotesOff: () => {} },
+    });
+    ed.transport.setMetronome({ enabled: false });
+    try {
+      // Nudged 10 ticks before the loop start, still sounding when the loop begins.
+      ed.commands.add([{ pitch: 60, start: PPQ * 4 - 10, duration: PPQ / 2, velocity: 0.8 }]);
+      ed.transport.setLoop({ enabled: true, start: PPQ * 4, end: PPQ * 5 });
+      ed.transport.seek(PPQ * 4);
+      await ed.transport.play();
+      expect(played).toEqual([60]);
+      // One beat at 120 bpm is half a second: run the clock past the loop end.
+      for (let i = 0; i < 30; i++) {
+        audioContext.currentTime += 0.025;
+        vi.advanceTimersByTime(25);
+      }
+      expect(played).toEqual([60, 60]);
+    } finally {
+      if (ed.transport.playing) ed.transport.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('plays notes that start exactly on the play marker', async () => {
     const { vi } = await import('vitest');
     vi.useFakeTimers();

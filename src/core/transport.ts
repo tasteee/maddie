@@ -234,6 +234,11 @@ export class Transport {
     this.editor.emitTransport();
   }
 
+  /**
+   * Chase MIDI notes: sound the notes that started before `tick` and still sound there, for what
+   * remains of them. Play, a jump and every loop pass start this way, so a note nudged just
+   * before a section or loop start (humanize, a late take) is never lost.
+   */
   private chaseNotes(tick: Tick, time: number) {
     const { tempo, ppq } = this.editor.meta;
     for (const { note, trackId } of this.editor.notesAllTracks(tick, tick + 1, { audibleOnly: true, preview: true })) {
@@ -295,6 +300,8 @@ export class Transport {
       this.anchors.push({ time: wrapTime, tick: loop.start });
       if (this.anchors.length > 8) this.anchors.splice(0, this.anchors.length - 8);
       this.scheduledUntil = wrapTime;
+      // Each pass hears notes that start before the loop and still sound at its start, as Play does.
+      this.chaseNotes(loop.start, wrapTime);
     }
 
     const contentEnd = Math.max(this.editor.contentEnd(), sectionPlayback?.end ?? 0);
