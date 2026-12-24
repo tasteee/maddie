@@ -3,8 +3,9 @@ import { Engine } from '../engine/engine';
 import { releaseAll } from '../engine/computer-keyboard';
 import { MidiInput } from '../engine/midi-input';
 import { MIDI_SOURCE, OutputRouter } from '../engine/output-router';
-import { areProjectsContentEqual, uniqueProjectName } from './cloud-reconcile';
+import { uniqueProjectName } from './cloud-reconcile';
 import { PROJECT_VIEW_KEYS, readProject, restoreProjectView, type MaddieProject } from './project-file';
+import { isSameSong, mergeProjects, projectPrints } from './project-merge';
 
 export { uniqueProjectName };
 
@@ -258,12 +259,11 @@ export class Projects {
   /** Shows another tab's save of the open project, unless this tab has edits of its own to save. */
   private refreshActive(file: MaddieProject): boolean {
     if (file === this.stored || this.hasContentEdit || this.dirty.has(this.active)) return false;
-    const base = this.stored;
-    if (!areProjectsContentEqual(file, base)) {
+    if (!isSameSong(file, this.stored)) {
       // Swapping the notes would drop the ones being recorded. The next save merges instead.
       if (this.editor.recorder.recording) return false;
       this.stored = file;
-      this.adopt(file, file.name);
+      this.adopt(file);
       return true;
     }
     this.stored = file;
@@ -273,20 +273,16 @@ export class Projects {
   }
 
   /**
-   * Another tab saved the open project since this tab last read it. Keeps the edited side, or both
-   * when both were edited. Returns the id of the copy that holds the other tab's version, if any.
+   * Another tab saved the open project since this tab last read it. Merges the two, or keeps both
+   * when both changed the music or the name. Returns the id of the other version's copy, if any.
    */
   private mergeStored(theirs: MaddieProject): string | undefined {
-    const base = this.stored;
     const ours = this.current;
-    const name = ours.name !== base.name ? ours.name : theirs.name;
+    const merged = mergeProjects(ours, theirs, projectPrints(this.stored));
     this.stored = theirs;
-    if (areProjectsContentEqual(theirs, base) || areProjectsContentEqual(theirs, ours)) {
-      this.projects.set(this.active, { ...ours, name });
-      return;
-    }
-    if (areProjectsContentEqual(ours, base)) {
-      this.adopt(theirs, name);
+    if (merged) {
+      if (isSameSong(merged, ours)) this.projects.set(this.active, { ...ours, name: merged.name });
+      else this.adopt(merged);
       return;
     }
     const copyId = createId();
@@ -298,9 +294,9 @@ export class Projects {
   }
 
   /** Puts another tab's version in the editor, and leaves this tab's marker, track and scroll alone. */
-  private adopt(file: MaddieProject, name: string) {
+  private adopt(file: MaddieProject) {
     const { activeTrackId, marker, fold, view } = this.snapshot().settings!;
-    this.projects.set(this.active, { ...file, name, settings: { ...file.settings, activeTrackId, marker, fold, view } });
+    this.projects.set(this.active, { ...file, settings: { ...file.settings, activeTrackId, marker, fold, view } });
     this.switching = true;
     try {
       this.editor.capture.clear();

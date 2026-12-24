@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDoc, createEditor } from '../src/core';
 import {
-  areProjectsContentEqual,
   CLOUD_DECLINED_STORAGE_KEY,
   CLOUD_INDEX_STORAGE_KEY,
   loadCloudIndex,
   loadDeclinedUploads,
   normalizeCloudProject,
   planReconciliation,
-  resolveComparedProject,
   uniqueProjectName,
   type CloudIndex,
 } from '../src/app/cloud-reconcile';
@@ -28,6 +26,7 @@ import {
   type KeyValueStorage,
 } from '../src/app/maddie-cloud';
 import type { MaddieProject } from '../src/app/project-file';
+import { isSameSong, mergeProjects, projectPrints } from '../src/app/project-merge';
 import { PROJECT_STORAGE_KEY, Projects } from '../src/app/projects';
 
 function memoryStorage(initial: Record<string, string> = {}): KeyValueStorage & { dump: () => Record<string, string> } {
@@ -233,16 +232,69 @@ describe('Pure reconciliation logic', () => {
     const a = makeProject('Song', [60, 64], 1000);
     const b = makeProject('Song', [60, 64], 9999);
     const c = makeProject('Song', [60, 65], 1000);
-    expect(areProjectsContentEqual(a, b)).toBe(true);
-    expect(areProjectsContentEqual(a, c)).toBe(false);
+    expect(isSameSong(a, b)).toBe(true);
+    expect(isSameSong(a, c)).toBe(false);
   });
 
-  it('ignores where the user was in the project, but not how it sounds', () => {
-    const song = makeProject('Song', [60]);
-    const volume = { level: 0.5, muted: false };
-    expect(areProjectsContentEqual(song, { ...song, settings: { marker: 960, view: { scrollTick: 40 } } })).toBe(true);
-    expect(areProjectsContentEqual(song, { ...song, settings: { volume } })).toBe(false);
-    expect(areProjectsContentEqual({ ...song, settings: { soundId: 'piano' } }, { ...song, settings: { soundId: 'gm-harp' } })).toBe(false);
+  describe('merging two versions', () => {
+    const base = makeProject('Song', [60], 1000);
+    const later = (change: (file: MaddieProject) => void, updatedAt = 2000): MaddieProject => {
+      const file = structuredClone({ ...base, updatedAt });
+      change(file);
+      return file;
+    };
+    const merge = (mine: MaddieProject, theirs: MaddieProject) => mergeProjects(mine, theirs, projectPrints(base));
+    const louder = (file: MaddieProject) => {
+      file.settings = { volume: { level: 0.3, muted: false }, soundId: 'gm-harp' };
+      Object.assign(file.doc.tracks[0], { gain: 0.2, muted: true, route: { kind: 'sound', soundId: 'gm-cello' } });
+    };
+    const addNote = (pitch: number) => (file: MaddieProject) => {
+      file.doc.tracks[0].notes.push({ id: 'new-' + pitch, pitch, start: 960, duration: 480, velocity: 0.8 });
+    };
+
+    it.each([
+      ['notes', addNote(64), addNote(67)],
+      ['velocity', (f: MaddieProject) => { f.doc.tracks[0].notes[0].velocity = 0.1; }, (f: MaddieProject) => { f.doc.tracks[0].notes[0].velocity = 0.9; }],
+      ['track names', (f: MaddieProject) => { f.doc.tracks[0].name = 'Lead'; }, (f: MaddieProject) => { f.doc.tracks[0].name = 'Bass'; }],
+      ['tracks', (f: MaddieProject) => { f.doc.tracks.push({ id: 'x', notes: [] }); }, (f: MaddieProject) => { f.doc.tracks.push({ id: 'y', notes: [] }); }],
+      ['bpm', (f: MaddieProject) => { f.doc.tempo = [{ tick: 0, bpm: 90 }]; }, (f: MaddieProject) => { f.doc.tempo = [{ tick: 0, bpm: 140 }]; }],
+      ['project name', (f: MaddieProject) => { f.name = 'Mine'; }, (f: MaddieProject) => { f.name = 'Theirs'; }],
+    ])('conflicts when both changed the %s', (_, mine, theirs) => {
+      expect(merge(later(mine), later(theirs))).toBeUndefined();
+    });
+
+    it('never conflicts over volume, instrument, key or marker: the newer one wins', () => {
+      const mine = later((file) => { file.settings = { volume: { level: 0.9, muted: false }, soundId: 'piano', marker: 480 }; file.doc.key = { root: 2, scale: 'major' }; }, 2000);
+      const theirs = later((file) => { louder(file); file.doc.key = { root: 5, scale: 'minor' }; }, 3000);
+      const merged = merge(mine, theirs)!;
+      expect(merged.settings).toMatchObject({ volume: { level: 0.3 }, soundId: 'gm-harp', marker: 480 });
+      expect(merged.doc.tracks[0]).toMatchObject({ gain: 0.2, muted: true });
+      expect(merged.doc.key).toEqual({ root: 5, scale: 'minor' });
+      expect(merge(theirs, mine)!.settings).toMatchObject({ soundId: 'gm-harp' });
+    });
+
+    it('keeps new notes from one side and volume changes from the other', () => {
+      for (const merged of [merge(later(louder), later(addNote(64))), merge(later(addNote(64)), later(louder))]) {
+        expect(merged!.doc.tracks[0].notes.map((note) => note.pitch)).toEqual([60, 64]);
+        expect(merged!.doc.tracks[0]).toMatchObject({ gain: 0.2, route: { soundId: 'gm-cello' } });
+        expect(merged!.settings).toMatchObject({ volume: { level: 0.3 }, soundId: 'gm-harp' });
+      }
+    });
+
+    it('combines a rename on one side with notes and sections from the other', () => {
+      const merged = merge(later((file) => { file.name = 'Renamed'; }), later((file) => {
+        addNote(64)(file);
+        file.doc.sections = [{ id: 's', name: 'Verse', color: 'red', durationBars: 4 }];
+      }))!;
+      expect(merged.name).toBe('Renamed');
+      expect(merged.doc.tracks[0].notes).toHaveLength(2);
+      expect(merged.doc.sections).toHaveLength(1);
+    });
+
+    it('asks about different music when it does not know what was last synced, but not about volume', () => {
+      expect(mergeProjects(base, later(addNote(64)), undefined)).toBeUndefined();
+      expect(mergeProjects(base, later(louder), undefined)).toBeDefined();
+    });
   });
 
   it('classifies cloud-only, local-only, identical same-name, and differing same-name projects', () => {
@@ -286,27 +338,6 @@ describe('Pure reconciliation logic', () => {
     expect(plan.cloudOnly).toEqual([cloudOnlyMeta]);
     expect(plan.localOnly).toEqual([{ localId: 'loc-1', file: localOnlyFile }]);
     expect(plan.needsCompare.map((item) => item.localId)).toEqual(['loc-2', 'loc-3']);
-
-    // Resolve the two same-name comparisons:
-    const identRes = resolveComparedProject(
-      'loc-2',
-      sameIdenticalLocal,
-      { ...sameIdenticalMeta, data: makeProject('Shared Same', [62, 66], 5555) },
-      false,
-    );
-    expect(identRes.kind).toBe('identical');
-
-    const diffRes = resolveComparedProject(
-      'loc-3',
-      sameDiffLocal,
-      { ...sameDiffMeta, data: makeProject('Beat', [36, 42], 5555) },
-      false,
-    );
-    expect(diffRes.kind).toBe('conflict');
-    if (diffRes.kind === 'conflict') {
-      expect(diffRes.conflict.reason).toBe('same-name');
-      expect(diffRes.conflict.serverMeta.id).toBe('cloud-diff-id');
-    }
   });
 
   it('handles indexed projects: pullUpdate, renameLocal, pushUpdate, deleteLocal, dirty-deleted, and dual-edit conflict', () => {
@@ -1020,6 +1051,38 @@ describe('CloudSync keeps every edit', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(server.requests.filter((request) => request.method === 'PUT')).toHaveLength(0);
     expect(openTab(storage, server.fetch).editor.transport.marker).toBe(960);
+  });
+
+  it('merges a volume change here with notes from another device, without asking', async () => {
+    const { server, tab } = await syncedBrowser();
+    tab.editor.setVolume({ level: 0.25, muted: false });
+    await Promise.resolve();
+    server.projects.set(ID, seed([60, 72], 2));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(tab.sync.conflicts).toHaveLength(0);
+    expect(tab.editor.notes().map((note) => note.pitch)).toEqual([60, 72]);
+    expect(cloudPitches(server)).toEqual([60, 72]);
+    expect((server.projects.get(ID)!.data as MaddieProject).settings?.volume?.level).toBe(0.25);
+    expect(tab.sync.getProjectSyncStatus(ID).kind).toBe('synced');
+  });
+
+  it('merges notes added here with a volume change from another device, without asking', async () => {
+    const { server, tab } = await syncedBrowser();
+    await tab.add(64);
+    server.projects.set(ID, seed([60], 2, { volume: { level: 0.25, muted: false } }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(tab.sync.conflicts).toHaveLength(0);
+    expect(cloudPitches(server)).toEqual([60, 64]);
+    expect(tab.editor.volume.level).toBe(0.25);
+  });
+
+  it('keeps a rename from another device when notes were added while signed out', async () => {
+    const { server, next } = await editSignedOut((cloud) => { cloud.projects.get(ID)!.name = 'Renamed'; });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(next.sync.conflicts).toHaveLength(0);
+    expect(next.projects.current.name).toBe('Renamed');
+    expect(server.projects.get(ID)!.name).toBe('Renamed');
+    expect(cloudPitches(server)).toEqual([60, 64]);
   });
 
   it('links instead of asking when another device saved the same music', async () => {

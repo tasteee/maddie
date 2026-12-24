@@ -328,6 +328,20 @@ describe('Two tabs on one library', () => {
     expect(new Map(saved as [string, number[]][])).toEqual(new Map([['Untitled Project', [72, 74]], ['Untitled Project (2)', [60]]]));
   });
 
+  it('never makes a copy over volume or instrument', async () => {
+    const { a, b, reopen } = openTwo();
+    a.setVolume({ level: 0.2, muted: false });
+    a.commands.setTrackGain(a.activeTrackId, 0.4);
+    await Promise.resolve();
+    b.setVolume({ level: 0.7, muted: false });
+    await Promise.resolve();
+    await add(b, 60);
+    const { editor, projects } = reopen();
+    expect(projects.entries).toHaveLength(1);
+    expect(editor.volume.level).toBe(0.7);
+    expect(pitches(editor)).toEqual([60]);
+  });
+
   it('merges a rename in one tab with an edit in the other', async () => {
     const { a, tabB, reopen } = openTwo();
     await add(a, 60);
