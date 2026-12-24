@@ -108,8 +108,10 @@ export class Engine {
       } else {
         for (const p of e.patches) {
           if (p.op === 'add' && !this.isPreviewed(p.note.id)) this.notes.markBorn(p.note.id, now);
-          if (p.op === 'remove' && !e.gestureId) this.notes.markDying(p.note, now);
-          if (p.op === 'remove' && e.gestureId) this.notes.forget(p.note.id);
+          // Undo and redo clear removed notes at once: a fade there reads as leftover ghosts (#61).
+          const fades = !e.gestureId && e.origin !== 'history';
+          if (p.op === 'remove' && fades) this.notes.markDying(p.note, now);
+          if (p.op === 'remove' && !fades) this.notes.forget(p.note.id);
         }
         this.notes.nextDuration = e.gestureId ? 0 : this.motion.medium * NOTE_MOTION;
         this.reflowRows(this.motion.slow, now);
