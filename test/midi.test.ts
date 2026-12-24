@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEditor, exportFilename, fromMidiFile, parseKey, toMidiFile } from '../src/core';
+import { createEditor, exportFilename, fromMidiFile, keySignature, parseKey, parseKeyText, sectionsFromMarkers, toMidiFile, type Section } from '../src/core';
 
 /** Minimal SMF reader, just enough to check what we wrote. */
 function readMidi(bytes: Uint8Array) {
@@ -36,8 +36,10 @@ function readMidi(bytes: Uint8Array) {
         evs.push({ tick, status: 0xff00 | type, data: [...bytes.slice(o, o + l)] });
         o += l;
       } else {
-        evs.push({ tick, status, data: [bytes[o], bytes[o + 1]] });
-        o += 2;
+        // Program change and channel pressure carry one data byte, the rest two.
+        const size = (status & 0xf0) === 0xc0 || (status & 0xf0) === 0xd0 ? 1 : 2;
+        evs.push({ tick, status, data: [...bytes.slice(o, o + size)] });
+        o += size;
       }
     }
     tracks.push(evs);
@@ -152,5 +154,83 @@ describe('export filename', () => {
     const date = new Date(2026, 9, 6, 9, 5);
     expect(exportFilename({ key: parseKey('C# harmonic minor'), tempo: [{ tick: 0, bpm: 124 }] }, date)).toBe('C#-HarmonicMinor-124-06102026-0905.mid');
     expect(exportFilename({ key: null, tempo: [{ tick: 0, bpm: 90.5 }] }, date)).toBe('90.5-06102026-0905.mid');
+  });
+});
+
+describe('midi export for DAWs', () => {
+  const section = (name: string, durationBars: number): Section => ({ id: name, name, color: 'red', durationBars });
+  const textOf = (data: number[]) => new TextDecoder().decode(new Uint8Array(data));
+
+  it('puts each track on its own channel, skipping drums, with a program change for its sound', () => {
+    const ed = createEditor();
+    ed.commands.add([{ pitch: 60, start: 0, duration: 480, velocity: 0.8 }]);
+    const tracks = Array.from({ length: 10 }, (_, i) => ed.commands.addTrack({ name: `T${i + 2}`, notes: [{ pitch: 40 + i, start: 0, duration: 480, velocity: 0.8 }] }));
+    ed.commands.setTrackRoute(tracks[0].id, { kind: 'sound', soundId: 'gm-bass' });
+    ed.commands.setTrackRoute(tracks[1].id, { kind: 'midi', portId: null, channel: 5 });
+    const midi = readMidi(toMidiFile(ed.doc, { defaultSoundId: 'piano' }));
+    const channelOf = (track: number) => midi.tracks[track].find((e) => (e.status & 0xf0) === 0x90)!.status & 0x0f;
+    const programOf = (track: number) => midi.tracks[track].find((e) => (e.status & 0xf0) === 0xc0)?.data[0];
+    const channels = midi.tracks.slice(1).map((_, i) => channelOf(i + 1));
+    expect(channels[2]).toBe(5); // routed to MIDI channel 5
+    expect(new Set(channels).size).toBe(11);
+    expect(channels).not.toContain(9); // channel 10 is left for drums
+    expect(programOf(1)).toBe(0); // follows the project's piano
+    expect(programOf(2)).toBe(32); // acoustic bass
+    expect(programOf(3)).toBeUndefined(); // an external synth picks its own sound
+    expect(midi.tracks[1].find((e) => (e.status & 0xf0) === 0xc0)!.status & 0x0f).toBe(channels[0]);
+  });
+
+  it('keeps the channel an imported part came in on', () => {
+    const ed = createEditor();
+    ed.commands.add([{ pitch: 60, start: 0, duration: 480, velocity: 0.8, channel: 3 }]);
+    const midi = readMidi(toMidiFile(ed.doc));
+    expect(midi.tracks[1].find((e) => (e.status & 0xf0) === 0x90)!.status).toBe(0x93);
+  });
+
+  it('writes a marker at the start of each section and ends the first track with the last section', () => {
+    const ed = createEditor({ doc: { sections: [section('Intro', 4), section('Verse', 8), section('Chorus', 8)] } });
+    ed.commands.add([{ pitch: 60, start: 0, duration: 480, velocity: 0.8 }]);
+    const midi = readMidi(toMidiFile(ed.doc));
+    const bar = 960 * 4;
+    const markers = midi.tracks[0].filter((e) => e.status === 0xff06).map((e) => [e.tick, textOf(e.data)]);
+    expect(markers).toEqual([[0, 'Intro'], [4 * bar, 'Verse'], [12 * bar, 'Chorus']]);
+    expect(midi.tracks[0].find((e) => e.status === 0xff2f)!.tick).toBe(20 * bar);
+  });
+
+  it('round-trips sections and their lengths through export and import', () => {
+    const src = createEditor({ doc: { sections: [section('Intro', 4), section('Verse', 8), section('Chorus', 6)] } });
+    src.commands.add([{ pitch: 60, start: 0, duration: 480, velocity: 0.8 }]);
+    const ed = createEditor();
+    ed.commands.importMidi(toMidiFile(src.doc));
+    expect(ed.meta.sections.map(({ name, durationBars }) => [name, durationBars])).toEqual([['Intro', 4], ['Verse', 8], ['Chorus', 6]]);
+  });
+
+  it('builds sections from markers snapped to bars, with one before a late first marker', () => {
+    const bar = 960 * 4;
+    const sections = sectionsFromMarkers({
+      markers: [{ tick: 2 * bar + 30, name: 'Verse' }, { tick: 6 * bar - 20, name: 'Hook' }],
+      conductorEnd: 0,
+      notes: [{ pitch: 60, start: 9 * bar, duration: 100, velocity: 0.5 }],
+      timeSignature: [{ tick: 0, numerator: 4, denominator: 4 }],
+    }, 960);
+    expect(sections.map(({ name, durationBars }) => [name, durationBars])).toEqual([['Section', 2], ['Verse', 4], ['Hook', 4]]);
+    expect(sectionsFromMarkers({ markers: [], conductorEnd: 0, notes: [], timeSignature: [] }, 960)).toEqual([]);
+  });
+
+  it('keeps the exact key, and gives every scale a key signature', () => {
+    const doc = createEditor({ doc: { key: parseKey('E harmonic minor') } }).doc;
+    const midi = readMidi(toMidiFile(doc));
+    expect(midi.tracks[0].find((e) => e.status === 0xff59)!.data).toEqual([1, 1]); // E minor: one sharp
+    expect(textOf(midi.tracks[0].find((e) => e.status === 0xff01)!.data)).toBe('maddie:key=E harmonicMinor');
+    expect(fromMidiFile(toMidiFile(doc)).key).toEqual({ root: 4, scale: 'harmonicMinor' });
+
+    expect(keySignature({ root: 2, scale: 'dorian' })).toEqual([0, 0]); // D Dorian reads as C major
+    expect(keySignature({ root: 7, scale: 'mixolydian' })).toEqual([0, 0]);
+    expect(keySignature({ root: 1, scale: 'major' })).toEqual([7, 0]); // C♯ major, not D♭
+    expect(keySignature({ root: 10, scale: 'minor' })).toEqual([7, 1]); // A♯ minor, not B♭
+    expect(keySignature({ root: 9, scale: 'majorPentatonic' })).toEqual([3, 0]);
+    expect(parseKeyText('maddie:key=C# lydian')).toEqual({ root: 1, scale: 'lydian' });
+    expect(parseKeyText('maddie:key=C# nope')).toBeNull();
+    expect(parseKeyText('something else')).toBeNull();
   });
 });

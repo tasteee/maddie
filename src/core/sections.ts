@@ -1,5 +1,6 @@
 import { createId, type Editor } from './editor';
-import { barLength } from './music/timeline';
+import type { MidiImport } from './midi/read';
+import { barLength, barToTick, nearestBar } from './music/timeline';
 import { getTrackName } from './tracks';
 import type { ChordRegion, Section, Tick, Track } from './types';
 
@@ -43,6 +44,43 @@ function meterSegments(editor: Editor) {
 function makeSection(durationBars: number): Section {
   const { color } = SECTION_COLORS[Math.floor(Math.random() * SECTION_COLORS.length)];
   return { id: createId(), name: 'Section', color, durationBars };
+}
+
+/**
+ * Sections from a MIDI file's markers, each snapped to the nearest bar line. A file whose first
+ * marker comes after bar 1 gets a plain "Section" before it. The last section runs to where the
+ * first track ends (Maddie ends it with the last section), or else to the end of the last note.
+ */
+export function sectionsFromMarkers(
+  midi: Pick<MidiImport, 'markers' | 'conductorEnd' | 'notes' | 'timeSignature'>,
+  ppq: number,
+): Section[] {
+  const starts: { bar: number; name: string }[] = [];
+  for (const marker of midi.markers) {
+    const bar = nearestBar(marker.tick, midi.timeSignature, ppq);
+    const previous = starts[starts.length - 1];
+    if (previous?.bar === bar) previous.name = marker.name; // keep one section per bar
+    else starts.push({ bar, name: marker.name });
+  }
+  if (!starts.length) return [];
+  if (starts[0].bar > 1) starts.unshift({ bar: 1, name: 'Section' });
+
+  const lastMarker = midi.markers[midi.markers.length - 1].tick;
+  const lastNote = midi.notes.reduce((end, note) => Math.max(end, note.start + note.duration), 0);
+  const songEnd = midi.conductorEnd > lastMarker ? midi.conductorEnd : lastNote;
+  const endBar = Math.max(starts[starts.length - 1].bar + 1, songEnd ? nearestBarAtOrAfter(songEnd, midi, ppq) : 0);
+  return starts.map((start, i) => ({
+    id: createId(),
+    name: start.name,
+    color: SECTION_COLORS[i % SECTION_COLORS.length].color,
+    durationBars: (starts[i + 1]?.bar ?? endBar) - start.bar,
+  }));
+}
+
+/** The first bar line at or after `tick`, as a 1-based bar number. */
+function nearestBarAtOrAfter(tick: Tick, midi: Pick<MidiImport, 'timeSignature'>, ppq: number) {
+  const bar = nearestBar(tick, midi.timeSignature, ppq);
+  return barToTick(bar, midi.timeSignature, ppq) < tick ? bar + 1 : bar;
 }
 
 /** Chord regions and their rendered notes share a placement, including across boundaries. */

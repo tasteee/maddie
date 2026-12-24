@@ -85,6 +85,28 @@ export function barsInRange(from: Tick, to: Tick, sigs: readonly TimeSigEvent[],
   return bars;
 }
 
+/** The start tick of a 1-based bar. Time sig changes are assumed to land on bar lines. */
+export function barToTick(bar: number, sigs: readonly TimeSigEvent[], ppq: number): Tick {
+  const events = sortedSigs(sigs);
+  let startBar = 1;
+  for (let i = 0; i < events.length; i++) {
+    const sig = events[i];
+    const len = barLength(sig, ppq);
+    const next = events[i + 1];
+    const segmentBars = next ? Math.ceil((next.tick - sig.tick) / len) : Infinity;
+    if (bar < startBar + segmentBars) return sig.tick + (Math.max(1, bar) - startBar) * len;
+    startBar += segmentBars;
+  }
+  return 0;
+}
+
+/** The 1-based bar whose start is nearest to `tick`. */
+export function nearestBar(tick: Tick, sigs: readonly TimeSigEvent[], ppq: number): number {
+  const [bar] = barsInRange(tick, tick + 1, sigs, ppq);
+  if (!bar) return 1;
+  return tick - bar.tick < barLength(bar.sig, ppq) / 2 ? bar.index : bar.index + 1;
+}
+
 /** Bar / beat / sixteenth, all 1-based. */
 export function tickToBBT(tick: Tick, sigs: readonly TimeSigEvent[], ppq: number) {
   const [bar] = barsInRange(tick, tick + 1, sigs, ppq);

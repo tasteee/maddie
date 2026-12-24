@@ -1,5 +1,8 @@
+import { parsePitchClass } from '../music/pitch';
+import { SCALES } from '../music/scale';
 import { fromMidiVelocity } from '../music/velocity';
-import type { Key, NoteInput, TempoEvent, TimeSigEvent } from '../types';
+import type { Key, NoteInput, ScaleId, TempoEvent, TimeSigEvent } from '../types';
+import { MADDIE_KEY_PREFIX } from './write';
 
 /** The notes of one MIDI track chunk. */
 export type MidiTrackT = {
@@ -21,6 +24,21 @@ export interface MidiImport {
   /** One entry per MIDI track that has notes (a tempo-only track is left out), in file order. */
   tracks: MidiTrackT[];
   trackNames: string[];
+  /** Marker meta events, sorted by tick. Maddie writes one at the start of each section. */
+  markers: MidiMarkerT[];
+  /** Where the first track ends. Maddie ends it where the last section ends. */
+  conductorEnd: number;
+}
+
+export type MidiMarkerT = { tick: number; name: string };
+
+/** Reads the exact key from a `maddie:key=E harmonicMinor` text event. */
+export function parseKeyText(value: string): Key | null {
+  if (!value.startsWith(MADDIE_KEY_PREFIX)) return null;
+  const [rootName, scale] = value.slice(MADDIE_KEY_PREFIX.length).trim().split(/\s+/);
+  const root = rootName ? parsePitchClass(rootName) : null;
+  if (root === null || !scale || !Object.prototype.hasOwnProperty.call(SCALES, scale)) return null;
+  return { root, scale: scale as ScaleId };
 }
 
 export interface MidiImportOptions {
@@ -51,6 +69,9 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
   const tempo: TempoEvent[] = [];
   const timeSignature: TimeSigEvent[] = [];
   let key: Key | null = null;
+  let exactKey: Key | null = null;
+  const markers: MidiMarkerT[] = [];
+  let conductorEnd = 0;
   const notes: NoteInput[] = [];
   const trackNames: string[] = [];
   const tracks: MidiTrackT[] = [];
@@ -122,6 +143,11 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
           const name = new TextDecoder().decode(d);
           trackNames.push(name);
           trackName ??= name;
+        } else if (type === 0x06 && l) {
+          const name = new TextDecoder().decode(d).trim();
+          if (name) markers.push({ tick: scale(tick), name });
+        } else if (type === 0x01 && l && !exactKey) {
+          exactKey = parseKeyText(new TextDecoder().decode(d));
         }
         else if (type === 0x2f) break;
         continue;
@@ -149,6 +175,7 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
     }
     // Close anything left hanging at the end of the track.
     for (const [k, stack] of open) while (stack.length) close(k >> 7, k & 0x7f, tick);
+    if (t === 0) conductorEnd = scale(tick);
     o = end;
     if (trackNotes.length) {
       trackNotes.sort((a, b) => a.start - b.start || b.pitch - a.pitch);
@@ -165,9 +192,11 @@ export function fromMidiFile(input: ArrayBuffer | Uint8Array, { ppq = 960 }: Mid
     format,
     tempo: tempo.length ? dedupe(tempo) : [{ tick: 0, bpm: 120 }],
     timeSignature: timeSignature.length ? dedupe(timeSignature) : [{ tick: 0, numerator: 4, denominator: 4 }],
-    key,
+    key: exactKey ?? key,
     notes,
     tracks,
     trackNames,
+    markers: markers.sort((a, b) => a.tick - b.tick),
+    conductorEnd,
   };
 }

@@ -110,7 +110,7 @@ Live demo: https://tasteee.github.io/maddie/ · Design: [docs/ARCHITECTURE.md](d
 * Export / import `.maddie` project files (full project state)
 * Local project folder integration (File System Access API: link/browse/save `.maddie` files directly to disk)
 * MIDI import, drag-and-drop import, & multi-file batch import (appends tracks)
-* MIDI export (full project & individual track; excludes muted notes/chords, ignores track Mute/Solo)
+* MIDI export (full project & individual track; excludes muted notes/chords, ignores track Mute/Solo). Each track gets its own channel (channel 10 is left for drums) and a General MIDI program for its sound, sections become markers, and the key is kept exactly (plus a key signature DAWs can read), so songs land cleanly in Ableton and other DAWs and come back into Maddie with their sections and key
 * Hardware MIDI input selector (`All devices` or specific port)
 * QWERTY keyboard input (`Octave 0–7`, set in the Input menu) usable simultaneously with hardware MIDI
 * *Play in key* input scale lock (toggled inside Input popover when Computer keyboard is on)
