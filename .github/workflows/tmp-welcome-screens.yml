@@ -3,7 +3,7 @@ on:
   push:
     branches: [claude/tmp-welcome-screens]
 permissions:
-  contents: read
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -25,7 +25,8 @@ jobs:
           (cd after && npx vite preview --port 4002 --strictPort &)
           sleep 6
           cd after && node .github/shot.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: after/shots/
+      - run: |
+          cd after
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add shots && git commit -m "tmp: screenshot output [skip ci]" && git push
