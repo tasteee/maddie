@@ -31,6 +31,10 @@ jobs:
       - run: pnpm build
       # Zest compiled with the classic JSX transform throws 'React is not defined' at render.
       - run: '! grep -rq "React.createElement" dist/assets'
+      - run: pnpm build:mcp
+      - run: node mcp/smoke.mjs
+      # Publish the MCP server next to the app, so it can be downloaded as one file.
+      - run: mkdir -p dist/mcp && cp mcp/dist/maddie-mcp.mjs dist/mcp/maddie-mcp.mjs
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

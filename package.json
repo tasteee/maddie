@@ -6,6 +6,8 @@
     "dev": "vite",
     "serve": "vite --mode serve",
     "build": "vite build",
+    "build:mcp": "vite build --config mcp/vite.config.ts",
+    "mcp": "node mcp/dist/maddie-mcp.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
