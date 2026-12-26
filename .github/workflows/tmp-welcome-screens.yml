@@ -1,0 +1,31 @@
+name: tmp welcome screenshots
+on:
+  push:
+    branches: [claude/tmp-welcome-screens]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: after }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: before }
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: after/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd before && pnpm install --frozen-lockfile && pnpm build
+      - run: cd after && pnpm install --frozen-lockfile && pnpm build
+      - run: cd after && pnpm exec playwright install --with-deps chromium
+      - run: |
+          (cd before && npx vite preview --port 4001 --strictPort &) 
+          (cd after && npx vite preview --port 4002 --strictPort &)
+          sleep 6
+          cd after && node .github/shot.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: after/shots/
