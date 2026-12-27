@@ -65,6 +65,26 @@ export class MaddieKeyboard extends CanvasElement {
     this.addEventListener('lostpointercapture', finish);
   };
 
+  /** The lit keys the canvas shows now. */
+  private drawnSounding = '';
+
+  /** Keys held down, and while playing the keys of the notes under the playhead. */
+  private soundingPitches(ed: Editor, engine: Engine): Set<number> {
+    const sounding = new Set(engine.held);
+    if (ed.transport.playing) {
+      const pos = ed.transport.position;
+      for (const entry of ed.notesAllTracks(pos, pos + 1, { audibleOnly: true })) {
+        if (!entry.note.muted) sounding.add(entry.note.pitch);
+      }
+    }
+    return sounding;
+  }
+
+  /** While playing, only a change in which keys light up changes this canvas. */
+  protected redrawsDuringPlayback(_now: number, ed: Editor, engine: Engine): boolean {
+    return soundingKey(this.soundingPitches(ed, engine)) !== this.drawnSounding;
+  }
+
   protected draw(ctx: CanvasRenderingContext2D, now: number, ed: Editor, engine: Engine, p: Palette) {
     const w = this.width;
     const h = this.height;
@@ -74,13 +94,8 @@ export class MaddieKeyboard extends CanvasElement {
     const activeScale = ed.key ? scaleMask(ed.key) : null;
     const indicatorHeight = Math.max(1, Math.min(8, Math.floor(rowHeight - 2)));
     const isFolded = ed.view.fold !== 'none' && (ed.view.fold !== 'scale' || Boolean(ed.key));
-    const sounding = new Set(engine.held);
-    if (ed.transport.playing) {
-      const pos = ed.transport.position;
-      for (const entry of ed.notesAllTracks(pos, pos + 1, { audibleOnly: true })) {
-        if (!entry.note.muted) sounding.add(entry.note.pitch);
-      }
-    }
+    const sounding = this.soundingPitches(ed, engine);
+    this.drawnSounding = soundingKey(sounding);
 
     ctx.fillStyle = p['key-white'];
     ctx.fillRect(0, 0, w, h);
@@ -133,3 +148,6 @@ declare global {
     'maddie-keyboard': MaddieKeyboard;
   }
 }
+
+/** The lit keys as a short key, so two frames that light the same keys compare equal. */
+const soundingKey = (pitches: ReadonlySet<number>) => [...pitches].sort((a, b) => a - b).join(',');

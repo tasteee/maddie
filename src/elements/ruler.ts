@@ -25,6 +25,13 @@ export class MaddieRuler extends CanvasElement {
     unsafeCSS(rulerCss),
   ];
 
+  protected playheadKind: 'line' | 'marker' | null = 'marker';
+
+  /** While playing, only the playhead moves here, and it is a DOM marker: the canvas stays as it is. */
+  protected redrawsDuringPlayback() {
+    return false;
+  }
+
   connectedCallback() {
     super.connectedCallback();
     this.title = 'Click to set the insert marker. Shift-click to jump playback. Drag horizontally to draw a loop. Drag or scroll down to zoom in, up to zoom out.';
@@ -195,14 +202,17 @@ export class MaddieRuler extends CanvasElement {
       ctx.stroke();
     }
 
-    const px = Math.round(x(ed.transport.position));
-    ctx.fillStyle = p.playhead;
-    ctx.beginPath();
-    ctx.moveTo(px - 4.5, h - 10);
-    ctx.lineTo(px + 4.5, h - 10);
-    ctx.lineTo(px, h - 1);
-    ctx.closePath();
-    ctx.fill();
+    // While playing, the moving playhead is a DOM marker over the canvas (see CanvasElement).
+    if (!isPlaying) {
+      const px = Math.round(x(ed.transport.position));
+      ctx.fillStyle = p.playhead;
+      ctx.beginPath();
+      ctx.moveTo(px - 4.5, h - 10);
+      ctx.lineTo(px + 4.5, h - 10);
+      ctx.lineTo(px, h - 1);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     ctx.fillStyle = p.border;
     ctx.fillRect(0, h - 1, w, 1);

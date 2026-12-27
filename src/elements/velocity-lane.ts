@@ -7,7 +7,7 @@ import { handleWheel } from '../engine/interact';
 import { velocityStemAt } from '../engine/velocity-hit';
 import { withAlpha } from '../engine/theme';
 import { CanvasElement } from './canvas-element';
-import { drawTimeGrid, noteFill, playingFlash, resolveTrackColor } from './paint';
+import { drawTimeGrid, FLASH_FRAME_MS, flashKey, noteFill, playingFlash, resolveTrackColor } from './paint';
 import type { Palette } from './tokens';
 
 const PAD_TOP = 10;
@@ -262,6 +262,17 @@ export class MaddieVelocityLane extends CanvasElement {
     this.addEventListener('pointercancel', up);
   };
 
+  /** The note flashes the canvas shows now (see `flashKey`). */
+  private drawnFlashKey = '';
+
+  /** While playing, only a change in which notes flash changes this canvas. */
+  protected redrawsDuringPlayback(now: number, ed: Editor, engine: Engine): boolean {
+    // The flash fades at most 30 times a second: smooth enough, and half the redraws while notes fade.
+    if (now - this.drawnAt < FLASH_FRAME_MS) return false;
+    const pos = ed.transport.position;
+    return flashKey(ed, engine.visibleNotes(pos, pos + 1), pos) !== this.drawnFlashKey;
+  }
+
   protected draw(ctx: CanvasRenderingContext2D, now: number, ed: Editor, engine: Engine, p: Palette) {
     const { width: w, height: h } = this;
     const v = engine.displayView(now);
@@ -281,6 +292,7 @@ export class MaddieVelocityLane extends CanvasElement {
     const notes = engine.visibleNotes(from - 1, to);
     notes.sort((a, b) => Number(ed.isNoteSelected(a.id)) - Number(ed.isNoteSelected(b.id)));
     const pos = ed.transport.position;
+    this.drawnFlashKey = flashKey(ed, engine.visibleNotes(pos, pos + 1), pos);
     const activeTrackColor = resolveTrackColor(p, ed.getTrackColor(ed.activeTrackId));
     for (const n of notes) {
       const d = engine.notes.resolve(n, now);

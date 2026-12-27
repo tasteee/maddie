@@ -237,7 +237,7 @@ export function drawLoop(ctx: CanvasRenderingContext2D, editor: Editor, v: Displ
   ctx.fillRect(x0, 0, x1 - x0, height);
 }
 
-/** A stationary insert marker and a solid playhead while playback runs. */
+/** A stationary insert marker, and the playhead where it rests while stopped. */
 export function drawPlayhead(ctx: CanvasRenderingContext2D, editor: Editor, v: DisplayView, p: Palette, height: number) {
   const x = (tick: number) => Math.round((tick - v.scrollTick) * v.pxPerTick);
   const markerX = x(editor.view.cursor);
@@ -245,12 +245,33 @@ export function drawPlayhead(ctx: CanvasRenderingContext2D, editor: Editor, v: D
   for (let y = 0; y < height; y += 8) {
     ctx.fillRect(markerX, y, 1, Math.min(5, height - y));
   }
+  // While playing, the moving playhead is a DOM line over the canvas (see CanvasElement), so a frame can move it without a redraw.
+  if (editor.transport.playing) return;
   const playheadX = x(editor.transport.position);
-  if (editor.transport.playing || playheadX !== markerX) {
+  if (playheadX !== markerX) {
     ctx.fillStyle = p.playhead;
     ctx.fillRect(playheadX, 0, 1, height);
   }
 }
+
+/**
+ * How the notes under the playhead flash right now, as a short key. Two playback frames with the
+ * same key draw the same flashes, so a canvas whose only moving part is the flash can skip the second.
+ */
+export function flashKey(editor: Editor, notes: readonly Note[], position: number): string {
+  let key = '';
+  for (const note of notes) {
+    const flash = playingFlash(editor, note, position);
+    if (flash > 0) key += `${note.id}:${Math.round(flash * FLASH_STEPS)};`;
+  }
+  return key;
+}
+
+/** While only the flash changes, redraw at most this often (ms). */
+export const FLASH_FRAME_MS = 30;
+
+/** Flash levels a redraw can tell apart: enough for a smooth fade, few enough to skip frames once a note holds steady. */
+const FLASH_STEPS = 40;
 
 /** The end of a note keeps only a slight rounding, so it reads as reaching its grid line. */
 const NOTE_END_RADIUS = 1;

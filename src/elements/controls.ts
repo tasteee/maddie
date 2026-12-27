@@ -616,10 +616,19 @@ export class MaddieTransport extends ControlElement {
     this.updatePosition();
   }
 
+  /** The position as the readout shows it, so frames that show the same text skip the re-render. */
+  private positionText = '';
+
   private updatePosition = () => {
     const ed = this.ed;
     if (!ed) return;
-    this.tickPosition = ed.transport.position;
+    const tick = ed.transport.position;
+    const tenths = Math.floor(ticksToSeconds(tick, ed.meta.tempo, ed.ppq) * 10);
+    const text = `${formatBBT(tick, ed.meta.timeSignature, ed.ppq)} ${tenths}`;
+    if (text !== this.positionText) {
+      this.positionText = text;
+      this.tickPosition = tick;
+    }
     cancelAnimationFrame(this.raf);
     const isPlaying = ed.transport.playing;
     if (isPlaying) this.raf = requestAnimationFrame(this.updatePosition);
