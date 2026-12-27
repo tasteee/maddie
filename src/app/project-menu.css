@@ -56,6 +56,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .project-action, .project-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); width: 100%; min-height: var(--control-height-md); box-sizing: border-box; }
 .project-action.danger { color: var(--status-danger); }
+.live-status { display: inline-flex; align-items: center; gap: var(--space-1); }
+.live-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); opacity: 0.6; }
+.live-status.searching::before { background: var(--status-warning); opacity: 1; }
+.project-action > .live-status.linked { color: var(--status-success); }
+.live-status.linked::before { background: var(--status-success); opacity: 1; }
+.live-hint { padding: 0 var(--space-2) var(--space-1); }
 z-separator { margin-block: var(--space-1); }
 .projects-header { display: flex; align-items: center; gap: var(--space-2); }
 .project-search {

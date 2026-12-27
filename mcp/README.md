@@ -41,10 +41,24 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 
    Any other MCP app: run `node maddie-mcp.mjs <songs folder>` as a stdio server. `MADDIE_SONGS_DIR` works in place of the folder argument.
 
-4. In Maddie, choose the same folder: Project menu → **Local project folder…** → **Choose folder…** Songs the AI makes show up there. Open one again after the AI changes it to see the change.
+4. In Maddie, turn on the live link: Project menu → **Live link to AI**. When it says **Linked**, the AI can edit the song you have open, and you see each change right away. Chrome may ask to let the site connect to apps on this device: choose **Allow**.
+
+   To also work on song files, choose the same songs folder in Maddie: Project menu → **Local project folder…** → **Choose folder…** Open a song again after the AI changes its file.
+
+## The live link
+
+The server also listens on `ws://127.0.0.1:4747`, on your own computer only. When you turn on **Live link to AI** in Maddie, the open tab connects to it, and the tools can use `file: "live"` for the song you have open:
+
+- Each tool call is one undo step in Maddie, named after the tool ("AI: Add chords"). Ctrl+Z takes it back.
+- If you edit the song while the AI is working, the AI's edit is made again on top of yours, so nothing you did is lost.
+- Only one Maddie tab links at a time. Opening the link in another tab moves it there.
+- Only pages from Maddie's own site (and `localhost`, for development) may link. `--allow-origin <url>` lets another site link, and `--no-live` turns the live link off.
+- The link works in Chrome, Edge and Firefox. Safari doesn't let a website connect to a server on your computer this way.
+- If two AI apps run the server at once, the second one waits for the port and links once the first one closes.
 
 ## Try it
 
+- With the live link on: "Add a bassline to the song I have open that follows the chord roots."
 - "Make a song called night drive at 124 BPM in E harmonic minor, with Keys, Bass and Drums tracks, and an 8-bar verse."
 - "Write a dark pop progression on Keys for the verse, two bars per chord."
 - "Add a bassline that follows the chord roots in eighth notes."
@@ -78,17 +92,18 @@ How it counts:
 
 Things to know:
 
-- Every tool saves the file right away, and there's no undo. Keep a copy of a song you care about.
-- If the same song is open in Maddie and you save it there, that save replaces the AI's changes, and the other way round. Open the song again in Maddie after the AI changes it.
+- Every tool saves a song file right away, and files have no undo. Keep a copy of a song you care about, or use the live link, where every edit can be undone.
+- For song files (not `live`): if the same song is open in Maddie and you save it there, that save replaces the AI's changes, and the other way round. Use the live link to work on the open song.
 - Chord Tracks are read only here. The AI writes chords as notes on MIDI tracks with `add_chords`.
 
 ## How it's built
 
 - `src/server.ts`: the MCP protocol (JSON-RPC 2.0) with no dependencies, plus an in-memory song store for tests.
+- `src/live.ts`: the live link's messages, and the song open in the app. `ws.mjs`: a small WebSocket server on 127.0.0.1. The app's side is `src/app/live-link.ts`, which applies each edit with the core's `replaceSong` command.
 - `src/tools.ts`: the tools. Each one opens a song in a headless Maddie `Editor`, runs core commands, and saves.
 - `src/music.ts`: bars and beats, note names and chord symbols.
 - `src/songs.ts`: reading and checking `.maddie` files.
 - `main.mjs`: the stdio transport and the songs folder on disk.
 - `smoke.mjs`: starts the built server and runs a short song through it, like an MCP client. CI runs it.
 
-Unit tests are in `test/mcp.test.ts`.
+Unit tests are in `test/mcp.test.ts`, `test/live-link.test.ts` and `test/replace-song.test.ts`.

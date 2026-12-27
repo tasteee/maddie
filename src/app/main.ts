@@ -4,6 +4,7 @@ import { toMidiVelocity, type Output } from '../core';
 import '@tasteee/zest/ink.css';
 import '@tasteee/zest/fonts.css';
 import '../elements';
+import { showEditorToast } from '../elements/zest';
 import { Engine } from '../engine/engine';
 import { OutputRouter } from '../engine/output-router';
 import './project-menu';
@@ -12,6 +13,7 @@ import type { MaddieProjectMenu } from './project-menu';
 import { CLOUD_INDEX_STORAGE_KEY } from './cloud-reconcile';
 import { CloudSync } from './cloud-sync';
 import { MaddieCloudClient } from './maddie-cloud';
+import { LiveLink } from './live-link';
 import { PROJECT_STORAGE_KEY, Projects } from './projects';
 import { LibraryStorage, openProjectStorage } from './project-store';
 
@@ -216,6 +218,7 @@ async function start() {
   projectMenu.editor = editor;
   projectMenu.projects = projects;
   projectMenu.cloud = cloudSync;
+  projectMenu.liveLink = new LiveLink(editor, projects, { storage, notify: (message) => showEditorToast(message) });
 
   const dropZone = document.querySelector('maddie-drop-zone')!;
   dropZone.editor = editor;

@@ -12,6 +12,7 @@ Look up a word and go straight to the answer.
 - **Add a chord**: [Place a chord](chords/place-and-move-chords.md#place-a-chord)
 - **Add a note**: [Add a note](notes/add-and-delete-notes.md#add-a-note)
 - **Add a track**: [Add a track](tracks/add-and-arrange-tracks.md#add-a-track)
+- **AI**: [Let an AI edit your song](projects/live-link-to-ai.md)
 - **Arps**: [Add a pattern to a new chord](chords/patterns.md#add-a-pattern-to-a-new-chord)
 - **Arrange the song**: [Move a section](song-sections/move-sections-with-their-music.md#move-a-section)
 - **Auto grid**: [Let the grid follow the zoom](key-and-grid/grid-and-snap.md#let-the-grid-follow-the-zoom)
@@ -125,6 +126,7 @@ Look up a word and go straight to the answer.
 
 - **Legato**: [Join notes smoothly](notes/note-length.md#join-notes-smoothly)
 - **Length of a note**: [Resize a note](notes/note-length.md#resize-a-note)
+- **Live link to AI**: [Let an AI edit your song](projects/live-link-to-ai.md)
 - **Local project folder**: [Choose a folder](projects/local-project-folder.md#choose-a-folder)
 - **Lock to key**: [Keep notes in the key](key-and-grid/key-and-scale.md#keep-notes-in-the-key)
 - **Loop**: [Turn the loop on or off](playback/loop.md#turn-the-loop-on-or-off)
