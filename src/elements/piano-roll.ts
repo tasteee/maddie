@@ -80,6 +80,8 @@ interface Gesture {
 }
 
 const DRAG_THRESHOLD = 3;
+/** How long the drop hint stays without a new drag event before it hides itself. */
+const DROP_IDLE_MS = 700;
 /** How far unselected notes fade toward the grid while something is selected. */
 const SELECTION_FADE = 0.62;
 const SELECTION_FADE_MS = 120;
@@ -182,11 +184,23 @@ export class MaddiePianoRoll extends CanvasElement {
     this.addEventListener('dragover', this.onDragOver);
     this.addEventListener('dragleave', this.onDragLeave);
     this.addEventListener('drop', this.onDrop);
+    window.addEventListener('drop', this.onWindowDragEnd, true);
+    window.addEventListener('dragend', this.onWindowDragEnd, true);
+    window.addEventListener('keydown', this.onWindowKeyDown, true);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener('drop', this.onWindowDragEnd, true);
+    window.removeEventListener('dragend', this.onWindowDragEnd, true);
+    window.removeEventListener('keydown', this.onWindowKeyDown, true);
+    this.hideDropHint();
+    super.disconnectedCallback();
   }
 
   // ── Drag & drop MIDI ────────────────────────────────────────────
 
   private dragDepth = 0;
+  private dropIdleTimer?: ReturnType<typeof setTimeout>;
 
   // A host page can take file drops itself (Maddie's app opens .maddie files and asks about MIDI):
   // it calls `preventDefault()` on the drag events before they reach the roll, and the roll steps aside.
@@ -194,33 +208,65 @@ export class MaddiePianoRoll extends CanvasElement {
     return !e.defaultPrevented && [...(e.dataTransfer?.types ?? [])].includes('Files');
   }
 
+  /** Shows "Drop MIDI files to add tracks" and keeps it up only while drag events keep coming. */
+  private showDropHint() {
+    this.toggleAttribute('dropping', true);
+    clearTimeout(this.dropIdleTimer);
+    // dragover repeats while a drag is over the roll (at least every ~550ms by spec). If it stops with no
+    // drop or final dragleave (the drag left the window, was dropped elsewhere, or a dragleave was lost
+    // inside the shadow tree), the drag is over, so the hint goes too.
+    this.dropIdleTimer = setTimeout(this.hideDropHint, DROP_IDLE_MS);
+  }
+
+  private hideDropHint = () => {
+    clearTimeout(this.dropIdleTimer);
+    this.dropIdleTimer = undefined;
+    this.dragDepth = 0;
+    this.toggleAttribute('dropping', false);
+  };
+
   private onDragEnter = (e: DragEvent) => {
-    if (!this.hasFiles(e)) return;
+    if (!this.hasFiles(e)) {
+      // The page took this drag over, so its own overlay is showing: never show both.
+      if (e.defaultPrevented) this.hideDropHint();
+      return;
+    }
     e.preventDefault();
     this.dragDepth++;
-    this.toggleAttribute('dropping', true);
+    this.showDropHint();
   };
 
   private onDragOver = (e: DragEvent) => {
-    if (!this.hasFiles(e)) return;
+    if (!this.hasFiles(e)) {
+      if (e.defaultPrevented) this.hideDropHint();
+      return;
+    }
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    this.showDropHint();
   };
 
   private onDragLeave = () => {
-    if (--this.dragDepth <= 0) {
-      this.dragDepth = 0;
-      this.toggleAttribute('dropping', false);
-    }
+    if (!this.hasAttribute('dropping')) return;
+    if (--this.dragDepth <= 0) this.hideDropHint();
   };
 
   private onDrop = (e: DragEvent) => {
+    // Any drop ends the drag, including one the page handled itself.
+    this.hideDropHint();
     if (!this.hasFiles(e)) return;
     e.preventDefault();
-    this.dragDepth = 0;
-    this.toggleAttribute('dropping', false);
     const files = [...(e.dataTransfer?.files ?? [])];
     if (files.length && this.ed) void importMidiFiles(this.ed, files, this);
+  };
+
+  /** A drop or drag end anywhere on the page, or Escape, also ends the drag over the roll. */
+  private onWindowDragEnd = () => {
+    if (this.hasAttribute('dropping')) this.hideDropHint();
+  };
+
+  private onWindowKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && this.hasAttribute('dropping')) this.hideDropHint();
   };
 
   private showToast = (toast: Toast) => {
