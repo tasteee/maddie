@@ -1,5 +1,6 @@
 import { checkProjectFile, parseProject, readProject, type MaddieProject } from '../../src/app/project-file';
 import { createEditor, type Editor } from '../../src/core';
+import { LIVE_FILE, NOT_LINKED, type LiveLink } from './live';
 import { fail } from './music';
 
 /**
@@ -32,15 +33,37 @@ export function songPath(input: unknown, extension: '.maddie' | '.mid'): string 
 
 export const fileStem = (file: string) => (file.split('/').pop() ?? file).replace(/\.(maddie|mid|midi)$/i, '');
 
+/** What every tool works with: the songs folder, and the live link to the open app when there is one. */
+export interface ToolContextT {
+  store: SongStoreT;
+  live?: LiveLink;
+  /** The name of the edit, as the app's undo shows it for the open song. */
+  label?: string;
+}
+
 export interface OpenSongT {
   file: string;
   project: MaddieProject;
   editor: Editor;
+  /** Set for the song open in the app: the revision it was read at. */
+  live?: { revision: number };
 }
+
+export const isLiveFile = (file: unknown) => typeof file === 'string' && file.trim().toLowerCase() === LIVE_FILE;
 
 const decoder = new TextDecoder();
 
-export async function openSong(store: SongStoreT, fileInput: unknown): Promise<OpenSongT> {
+export async function openSong({ store, live }: ToolContextT, fileInput: unknown): Promise<OpenSongT> {
+  if (isLiveFile(fileInput)) {
+    if (!live?.isLinked) return fail(NOT_LINKED);
+    const { project, revision } = await live.getSong();
+    try {
+      readProject(project);
+    } catch (error) {
+      return fail(`The song open in Maddie couldn't be read: ${(error as Error).message}`);
+    }
+    return { file: LIVE_FILE, project, editor: createEditor({ doc: project.doc }), live: { revision } };
+  }
   const file = songPath(fileInput, '.maddie');
   if (!(await store.exists(file))) return fail(`There's no song called "${file}" in ${store.location}. Use list_songs to see the songs, or create_song to start one.`);
   let project: MaddieProject;
@@ -52,8 +75,19 @@ export async function openSong(store: SongStoreT, fileInput: unknown): Promise<O
   return { file, project, editor: createEditor({ doc: project.doc }) };
 }
 
-/** Write the song back. The result is checked the way Maddie checks a file you open, so the app can always open it. */
-export async function saveSong(store: SongStoreT, song: OpenSongT) {
+/**
+ * Write the song back. The result is checked the way Maddie checks a file you open, so the app can always open it.
+ * The song open in the app goes back to the app instead, as one undo step named `label`.
+ */
+export async function saveSong({ store, live }: ToolContextT, song: OpenSongT, label = 'Edit song') {
+  if (song.live) {
+    const doc = song.editor.doc;
+    checkProjectFile(readProject(JSON.parse(JSON.stringify({ ...song.project, doc }))));
+    if (!live) return fail(NOT_LINKED);
+    song.live.revision = await live.applySong({ name: song.project.name, doc }, song.live.revision, label);
+    song.project = { ...song.project, doc };
+    return;
+  }
   const project: MaddieProject = { ...song.project, doc: song.editor.doc, updatedAt: Date.now() };
   const activeTrackId = project.settings?.activeTrackId;
   const hasActiveTrack = !activeTrackId || project.doc.tracks.some((track) => track.id === activeTrackId);

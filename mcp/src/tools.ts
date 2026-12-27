@@ -30,6 +30,7 @@ import {
   chordPitches,
   fail,
   formatPitch,
+  ToolInputError,
   formatVelocity,
   parseChord,
   parseGrid,
@@ -40,7 +41,8 @@ import {
   ticksToBeats,
   tickToPosition,
 } from './music';
-import { fileStem, openSong, saveSong, songPath, type OpenSongT, type SongStoreT } from './songs';
+import { LiveConflictError } from './live';
+import { fileStem, isLiveFile, openSong, saveSong, songPath, type OpenSongT, type ToolContextT } from './songs';
 
 type ArgsT = Record<string, unknown>;
 type JsonSchemaT = Record<string, unknown>;
@@ -51,14 +53,14 @@ export interface ToolT {
   description: string;
   inputSchema: JsonSchemaT;
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
-  run(args: ArgsT, store: SongStoreT): Promise<unknown>;
+  run(args: ArgsT, context: ToolContextT): Promise<unknown>;
 }
 
 const DEFAULT_VELOCITY = 100;
 
 // ── Schema pieces ─────────────────────────────────────────────────────
 
-const fileArg = { type: 'string', description: 'The song file in the songs folder, like "night drive.maddie". ".maddie" is added if left off.' };
+const fileArg = { type: 'string', description: 'The song file in the songs folder, like "night drive.maddie" (".maddie" is added if left off), or "live" for the song open in the Maddie app when it is linked. Edits to "live" show up in the app right away, and the person can undo them there.' };
 const trackArg = {
   type: ['string', 'integer'],
   description: 'Which track: its name, its id, or its number in the track list (1 is the first track).',
@@ -231,21 +233,30 @@ function setSections(editor: Editor, input: unknown) {
   editor.transact('Set sections', (tx) => tx.setMeta('sections', sections));
 }
 
-async function writeNewSong(store: SongStoreT, file: string, project: MaddieProject, overwrite: unknown) {
-  if (await store.exists(file) && bool(overwrite, 'overwrite') !== true) {
+async function writeNewSong(context: ToolContextT, file: string, project: MaddieProject, overwrite: unknown) {
+  if (isLiveFile(file.replace(/\.maddie$/i, ''))) return fail('"live" is the song open in Maddie. Pick another file name for a new song.');
+  if (await context.store.exists(file) && bool(overwrite, 'overwrite') !== true) {
     return fail(`"${file}" already exists. Pick another name, or pass overwrite: true to replace it.`);
   }
   const song: OpenSongT = { file, project, editor: createEditor({ doc: project.doc }) };
-  await saveSong(store, song);
+  await saveSong(context, song);
   return song;
 }
 
 /** Open, change, save, and say what changed. */
-async function editSong(store: SongStoreT, args: ArgsT, change: (song: OpenSongT) => unknown) {
-  const song = await openSong(store, args.file);
-  const result = change(song);
-  await saveSong(store, song);
-  return result;
+async function editSong(context: ToolContextT, args: ArgsT, change: (song: OpenSongT) => unknown) {
+  for (let attempt = 1; ; attempt++) {
+    const song = await openSong(context, args.file);
+    const result = change(song);
+    try {
+      await saveSong(context, song, context.label);
+      return result;
+    } catch (error) {
+      // The person changed the open song meanwhile: read it again and redo the edit on top, once.
+      const isConflict = error instanceof LiveConflictError;
+      if (!isConflict || attempt >= 2) throw isConflict ? new ToolInputError('The song kept changing in Maddie while this edit was made. Try again.') : error;
+    }
+  }
 }
 
 // ── Tools ─────────────────────────────────────────────────────────────
@@ -262,15 +273,15 @@ export const TOOLS: ToolT[] = [
   {
     name: 'list_songs',
     title: 'List songs',
-    description: 'List the Maddie songs (.maddie) and MIDI files (.mid) in the songs folder, with each song\'s tempo, key and tracks.',
+    description: 'List the Maddie songs (.maddie) and MIDI files (.mid) in the songs folder, with each song\'s tempo, key and tracks, and the song open in the Maddie app when it is linked (file "live").',
     inputSchema: object({}),
     annotations: { readOnlyHint: true },
-    async run(_args, store) {
-      const files = await store.list();
+    async run(_args, context) {
+      const files = await context.store.list();
       const songs = [];
       for (const { file, modified } of files.filter(({ file }) => /\.maddie$/i.test(file))) {
         try {
-          const song = await openSong(store, file);
+          const song = await openSong(context, file);
           const { name, bpm, key, timeSignature, bars, tracks } = songSummary(song);
           songs.push({ file, name, bpm, key, timeSignature, bars, tracks: tracks.map((track) => track.name), modified: new Date(modified).toISOString() });
         } catch (error) {
@@ -278,7 +289,16 @@ export const TOOLS: ToolT[] = [
         }
       }
       const midiFiles = files.filter(({ file }) => /\.(mid|midi)$/i.test(file)).map(({ file }) => file);
-      return { folder: store.location, songs, midiFiles };
+      const live = context.live?.isLinked ? await openSong(context, 'live').then((song) => {
+        const { name, bpm, key, timeSignature, bars, tracks } = songSummary(song);
+        return { file: 'live', name, bpm, key, timeSignature, bars, tracks: tracks.map((track) => track.name) };
+      }, (error: Error) => ({ file: 'live', error: error.message })) : null;
+      return {
+        folder: context.store.location,
+        live: live ?? 'Not linked. In Maddie, the Project menu has "Live link to AI" to edit the open song here.',
+        songs,
+        midiFiles,
+      };
     },
   },
   {
@@ -295,7 +315,7 @@ export const TOOLS: ToolT[] = [
       sections: { type: 'array', items: object({ name: { type: 'string' }, bars: { type: 'integer', minimum: 1 } }, ['name', 'bars']), description: 'Section labels in order, like [{ "name": "Intro", "bars": 4 }].' },
       overwrite: { type: 'boolean', description: 'Replace a song that already has this file name. Default false.' },
     }, ['file']),
-    async run(args, store) {
+    async run(args, context) {
       const file = songPath(args.file, '.maddie');
       const bpm = numberIn(args.bpm, 'bpm', 20, 400) ?? 120;
       const sig = args.timeSignature === undefined ? { numerator: 4, denominator: 4 } : parseTimeSignature(args.timeSignature);
@@ -312,8 +332,8 @@ export const TOOLS: ToolT[] = [
       }
       if (args.sections !== undefined) setSections(editor, args.sections);
       const project: MaddieProject = { format: 'maddie', version: 1, name: text(args.name, 'name', { optional: true }) ?? fileStem(file), doc: editor.doc };
-      const song = await writeNewSong(store, file, project, args.overwrite);
-      return { created: file, folder: store.location, ...songSummary(song) };
+      const song = await writeNewSong(context, file, project, args.overwrite);
+      return { created: file, folder: context.store.location, ...songSummary(song) };
     },
   },
   {
@@ -322,8 +342,8 @@ export const TOOLS: ToolT[] = [
     description: 'A song\'s overview: tempo, key, time signature, length, sections and tracks (with note counts and ranges). Use get_notes for the notes themselves.',
     inputSchema: object({ file: fileArg }, ['file']),
     annotations: { readOnlyHint: true },
-    async run(args, store) {
-      return songSummary(await openSong(store, args.file));
+    async run(args, context) {
+      return songSummary(await openSong(context, args.file));
     },
   },
   {
@@ -332,8 +352,8 @@ export const TOOLS: ToolT[] = [
     description: 'The notes on one track, or on every track, with each note\'s id, pitch, bar, beat, length in beats and velocity (1–127). Narrow it with fromBar/toBar.',
     inputSchema: object({ file: fileArg, track: { ...trackArg, description: `${trackArg.description} Leave out for every track.` }, fromBar: notesFilter.fromBar, toBar: notesFilter.toBar }, ['file']),
     annotations: { readOnlyHint: true },
-    async run(args, store) {
-      const { editor } = await openSong(store, args.file);
+    async run(args, context) {
+      const { editor } = await openSong(context, args.file);
       const doc = editor.doc;
       const trackIds = args.track === undefined ? editor.trackIds : [findTrack(editor, args.track)];
       const limit = 3000;
@@ -364,8 +384,8 @@ export const TOOLS: ToolT[] = [
       key: { type: 'string', description: 'Like "A minor" or "F♯ dorian". "none" clears it.' },
       timeSignature: { type: 'string', description: 'Like "4/4", "3/4" or "6/8".' },
     }, ['file']),
-    async run(args, store) {
-      return editSong(store, args, (song) => {
+    async run(args, context) {
+      return editSong(context, args, (song) => {
         const { editor } = song;
         const name = text(args.name, 'name', { optional: true });
         if (name) song.project = { ...song.project, name };
@@ -388,8 +408,8 @@ export const TOOLS: ToolT[] = [
       file: fileArg,
       sections: { type: 'array', items: object({ name: { type: 'string' }, bars: { type: 'integer', minimum: 1 } }, ['name', 'bars']) },
     }, ['file', 'sections']),
-    async run(args, store) {
-      return editSong(store, args, (song) => {
+    async run(args, context) {
+      return editSong(context, args, (song) => {
         setSections(song.editor, args.sections);
         return { sections: songSummary(song).sections };
       });
@@ -400,8 +420,8 @@ export const TOOLS: ToolT[] = [
     title: 'Add a track',
     description: 'Add a MIDI track to the end of the track list.',
     inputSchema: object({ file: fileArg, name: { type: 'string', description: 'Like "Bass". Default "Track N".' } }, ['file']),
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const track = editor.commands.addTrack({ name: text(args.name, 'name', { optional: true }) });
         return { added: track.name, id: track.id, track: editor.trackIds.indexOf(track.id) + 1 };
       });
@@ -419,8 +439,8 @@ export const TOOLS: ToolT[] = [
       solo: { type: 'boolean' },
       volume: { type: 'number', minimum: 0, maximum: 100, description: 'Track volume in percent.' },
     }, ['file', 'track']),
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const trackId = findTrack(editor, args.track);
         const name = text(args.name, 'name', { optional: true });
         if (name) editor.commands.renameTrack(trackId, name);
@@ -441,8 +461,8 @@ export const TOOLS: ToolT[] = [
     description: 'Delete a track and all its notes. A song always keeps at least one track.',
     inputSchema: object({ file: fileArg, track: trackArg }, ['file', 'track']),
     annotations: { destructiveHint: true },
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const trackId = findTrack(editor, args.track);
         const name = trackLabel(editor, trackId);
         if (!editor.commands.removeTrack(trackId)) fail('A song needs at least one track, so the last track stays.');
@@ -455,8 +475,8 @@ export const TOOLS: ToolT[] = [
     title: 'Add notes',
     description: 'Add notes to a MIDI track. Place each note by bar and beat (both from 1) and give its length in beats.',
     inputSchema: object({ file: fileArg, track: trackArg, notes: { type: 'array', items: noteItem, minItems: 1 } }, ['file', 'track', 'notes']),
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const trackId = useMidiTrack(editor, args.track);
         const doc = editor.doc;
         const inputs: NoteInput[] = list(args.notes, 'notes').map((raw, index) => {
@@ -496,8 +516,8 @@ export const TOOLS: ToolT[] = [
       },
       near: { type: ['string', 'integer'], description: 'Where the chords sit: each chord\'s lowest note lands near this pitch. Default "C4".' },
     }, ['file', 'track', 'chords']),
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const trackId = useMidiTrack(editor, args.track);
         const doc = editor.doc;
         const near = args.near === undefined ? 60 : parsePitch(args.near, 'near');
@@ -541,8 +561,8 @@ export const TOOLS: ToolT[] = [
         }, ['id']),
       },
     }, ['file', 'track', 'changes']),
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const trackId = useMidiTrack(editor, args.track);
         const doc = editor.doc;
         const changes = list(args.changes, 'changes').map((raw, index) => {
@@ -589,8 +609,8 @@ export const TOOLS: ToolT[] = [
       strum: object({ direction: { type: 'string', enum: ['down', 'up'] }, amount: { type: 'number', minimum: 0, maximum: 1 } }, ['direction']),
       legato: { type: 'boolean', description: 'Stretch each note to the start of the next.' },
     }, ['file', 'track']),
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const trackId = useMidiTrack(editor, args.track);
         const doc = editor.doc;
         const notes = pickNotes(editor, trackId, args);
@@ -664,8 +684,8 @@ export const TOOLS: ToolT[] = [
     description: 'Delete notes from a track by ids, by bar range, by pitch, or every note with all: true.',
     inputSchema: object({ file: fileArg, track: trackArg, ...notesFilter, all: { type: 'boolean', description: 'Delete every note on the track.' } }, ['file', 'track']),
     annotations: { destructiveHint: true },
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const trackId = useMidiTrack(editor, args.track);
         const hasFilter = args.ids !== undefined || args.fromBar !== undefined || args.toBar !== undefined || args.pitch !== undefined;
         if (!hasFilter && bool(args.all, 'all') !== true) fail('Say which notes: ids, fromBar/toBar, pitch, or all: true for the whole track.');
@@ -687,8 +707,8 @@ export const TOOLS: ToolT[] = [
       times: { type: 'integer', minimum: 1, maximum: 64, description: 'How many copies, back to back. Default 1.' },
       tracks: { type: 'array', items: trackArg, description: 'Tracks to copy. Default every MIDI track.' },
     }, ['file', 'fromBar', 'toBar', 'to']),
-    async run(args, store) {
-      return editSong(store, args, ({ editor }) => {
+    async run(args, context) {
+      return editSong(context, args, ({ editor }) => {
         const doc = editor.doc;
         const [start, end] = barRange(doc, args.fromBar, args.toBar);
         const target = positionToTick(doc, args.to, 1, 'to');
@@ -744,12 +764,13 @@ export const TOOLS: ToolT[] = [
       out: { type: 'string', description: 'The .mid file name. Default: the song\'s name.' },
       includeMuted: { type: 'boolean', description: 'Include muted tracks. Default false, like the app.' },
     }, ['file']),
-    async run(args, store) {
-      const { editor, file } = await openSong(store, args.file);
-      const out = songPath(args.out ?? fileStem(file), '.mid');
+    async run(args, context) {
+      const { editor, file, project, live } = await openSong(context, args.file);
+      const stem = live ? project.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim() || 'live' : fileStem(file);
+      const out = songPath(args.out ?? stem, '.mid');
       const bytes = toMidiFile(editor.doc, { skipMuted: bool(args.includeMuted, 'includeMuted') !== true });
-      await store.write(out, bytes);
-      return { saved: out, folder: store.location, bytes: bytes.length };
+      await context.store.write(out, bytes);
+      return { saved: out, folder: context.store.location, bytes: bytes.length };
     },
   },
   {
@@ -762,18 +783,18 @@ export const TOOLS: ToolT[] = [
       name: { type: 'string' },
       overwrite: { type: 'boolean' },
     }, ['midiFile']),
-    async run(args, store) {
+    async run(args, context) {
       const midiFile = songPath(args.midiFile, '.mid');
-      if (!(await store.exists(midiFile))) return fail(`There's no "${midiFile}" in ${store.location}.`);
+      if (!(await context.store.exists(midiFile))) return fail(`There's no "${midiFile}" in ${context.store.location}.`);
       const editor = createEditor();
       try {
-        editor.commands.importMidi(await store.read(midiFile));
+        editor.commands.importMidi(await context.store.read(midiFile));
       } catch (error) {
         return fail(`"${midiFile}" couldn't be read as MIDI: ${(error as Error).message}`);
       }
       const file = songPath(args.file ?? fileStem(midiFile), '.maddie');
       const project: MaddieProject = { format: 'maddie', version: 1, name: text(args.name, 'name', { optional: true }) ?? fileStem(midiFile), doc: editor.doc };
-      const song = await writeNewSong(store, file, project, args.overwrite);
+      const song = await writeNewSong(context, file, project, args.overwrite);
       return { created: file, ...songSummary(song) };
     },
   },
@@ -783,6 +804,7 @@ export const INSTRUCTIONS = [
   'These tools read and write Maddie songs (.maddie files) in one songs folder. Maddie is a MIDI composition app (https://tasteee.github.io/maddie).',
   'Positions are bar and beat, both counted from 1. Beat 2.5 is the "and" of beat 2. Lengths are in beats: in 4/4 a beat is a quarter note.',
   'Pitches are note names with an octave: C4 is middle C (MIDI 60). Maddie writes every note name with sharps (C♯, D♯, F♯, G♯, A♯), never flats.',
-  'Velocity is 1–127. Each tool saves the file right away. To hear or see a song, the person opens the file in Maddie (Projects, then the project folder), and can export it to MIDI.',
+  'Velocity is 1–127. Each tool saves the file right away. To hear a song file, the person opens it in Maddie (Project menu, Local project folder).',
+  'When the Maddie app is linked (list_songs shows "live"), use file "live" to work on the song the person has open: each edit shows up in the app at once as one step they can undo. Prefer "live" when the person talks about the song they have open.',
   'Start with list_songs or get_song. get_notes shows note ids for update_notes, transform_notes and delete_notes.',
 ].join('\n');

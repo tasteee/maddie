@@ -8,7 +8,7 @@ import { clampVelocity } from './music/velocity';
 import { fromMidiFile, type MidiImport } from './midi/read';
 import { sectionsFromMarkers } from './sections';
 import { areRoutesEqual, getTrackName, pickNewTrackColor, pickNewTrackName, TRACK_COLORS } from './tracks';
-import type { Key, Note, NoteId, NoteInput, Tick, Track, TrackRouteT } from './types';
+import type { Key, MaddieDoc, Note, NoteId, NoteInput, Tick, Track, TrackRouteT } from './types';
 
 type Ids = Iterable<NoteId> | undefined;
 
@@ -606,6 +606,42 @@ export class Commands {
 
   setKey(key: Key | null) {
     this.editor.transact('Change key', (tx) => tx.setMeta('key', key));
+  }
+
+  /**
+   * Make the song match `next` in one undo step: tempo, meter, key, sections, the track list and every note.
+   * For an outside editor that changed a copy of this song (the MCP live link). Track and note ids are kept,
+   * so only what changed is recorded, and notes land exactly where `next` has them.
+   */
+  replaceSong(next: MaddieDoc, label = 'Edit song', opts?: TransactOptions) {
+    const ed = this.editor;
+    if (next.ppq !== ed.ppq) throw new Error(`[maddie] replaceSong needs the song's own timing (${ed.ppq} ticks per beat)`);
+    if (!next.tracks.length) throw new Error('[maddie] A song needs at least one track');
+    const before = ed.trackList;
+    const beforeIds = new Set(before.map((track) => track.id));
+    const nextIds = new Set(next.tracks.map((track) => track.id));
+    ed.transact(label, (tx) => {
+      tx.setMeta('tempo', next.tempo);
+      tx.setMeta('timeSignature', next.timeSignature);
+      tx.setMeta('key', next.key);
+      tx.setMeta('sections', next.sections ?? []);
+      // New tracks go in first, so the song is never without a track.
+      for (const track of next.tracks) if (!beforeIds.has(track.id)) tx.addTrack(track);
+      for (const track of before) if (!nextIds.has(track.id)) tx.removeTrack(track.id);
+      for (const track of next.tracks) {
+        const old = before.find((item) => item.id === track.id);
+        if (!old) continue;
+        const { name, color, gain, muted, solo, route } = track;
+        tx.updateTrack(track.id, { name, color, gain, muted, solo, ...(areRoutesEqual(old.route, route) ? {} : { route }) });
+        tx.setTrackContent(track.id, track.notes, track.chordRegions);
+      }
+      next.tracks.forEach((track, index) => {
+        if (ed.trackIds[index] === track.id) return;
+        // Its notes already match `next`, so the track comes back whole.
+        tx.removeTrack(track.id);
+        tx.addTrack(track, index);
+      });
+    }, opts);
   }
 }
 

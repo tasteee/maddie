@@ -18,11 +18,13 @@ import {
   folderPermission, listFolderProjects, loadProjectFolder, openFolderProject, projectFolderPicker,
   rememberProjectFolder, saveFolderProject, type ProjectFolder,
 } from './project-folder';
+import type { LiveLink, LiveLinkStatusT } from './live-link';
 import type { Projects } from './projects';
 import projectStyles from './project-menu.css?raw';
 import { formatRelativeTime, relativeTimeRefreshMs } from './relative-time';
 
 type PopoverT = HTMLElement & { isOpen: boolean };
+const LIVE_LINK_LABELS: Record<LiveLinkStatusT, string> = { off: 'Off', searching: 'Looking…', linked: 'Linked', elsewhere: 'In another tab' };
 const SAVING_NOTE_DELAY_MS = 600;
 type SearchInputT = HTMLElement & { focus: () => void };
 type ProjectEntryT = Projects['entries'][number];
@@ -53,6 +55,7 @@ export class MaddieProjectMenu extends LitElement {
   @property({ attribute: false }) projects?: Projects;
   @property({ attribute: false }) editor?: Editor;
   @property({ attribute: false }) cloud?: CloudSync;
+  @property({ attribute: false }) liveLink?: LiveLink;
   @state() private draft: string | null = null;
   @state() private screen: 'menu' | 'library' | 'folder' = 'menu';
   @state() private query = '';
@@ -73,6 +76,7 @@ export class MaddieProjectMenu extends LitElement {
   private timeRefresh?: ReturnType<typeof setTimeout>;
   private unsubscribeCloud?: () => void;
   private unsubscribeAttention?: () => void;
+  private unsubscribeLiveLink?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
@@ -83,13 +87,14 @@ export class MaddieProjectMenu extends LitElement {
     this.unsubscribeProjects?.();
     this.unsubscribeCloud?.();
     this.unsubscribeAttention?.();
+    this.unsubscribeLiveLink?.();
     clearTimeout(this.timeRefresh);
     clearTimeout(this.savingCheck);
     super.disconnectedCallback();
   }
 
   protected updated(changed: Map<PropertyKey, unknown>) {
-    if (changed.has('projects') || changed.has('cloud')) this.subscribe();
+    if (changed.has('projects') || changed.has('cloud') || changed.has('liveLink')) this.subscribe();
     this.scheduleTimeRefresh();
   }
 
@@ -114,6 +119,8 @@ export class MaddieProjectMenu extends LitElement {
     this.unsubscribeProjects?.();
     this.unsubscribeCloud?.();
     this.unsubscribeAttention?.();
+    this.unsubscribeLiveLink?.();
+    this.unsubscribeLiveLink = this.liveLink?.onChange(() => this.requestUpdate());
     this.unsubscribeProjects = this.projects?.onChange(() => this.requestUpdate());
     this.unsubscribeCloud = this.cloud?.onChange(() => {
       if (!this.cloud?.user?.picture) this.avatarBroken = false;
@@ -619,6 +626,19 @@ export class MaddieProjectMenu extends LitElement {
       </div>`;
   };
 
+  private renderLiveLink = () => {
+    const link = this.liveLink;
+    if (!link) return nothing;
+    const status = link.status;
+    const toggle = () => link.setEnabled(!link.isEnabled);
+    return html`<button class="project-action live-link" type="button" role="switch" aria-checked=${link.isEnabled ? 'true' : 'false'}
+      title="Lets an AI app like Claude edit this song through Maddie's MCP server" @click=${toggle}>
+      Live link to AI<span class="live-status ${status}">${LIVE_LINK_LABELS[status]}</span>
+    </button>
+    ${status === 'searching' ? html`<p class="live-hint">Looking for Maddie's MCP server on this computer. It runs when your AI app starts it.</p>` : nothing}
+    ${status === 'elsewhere' ? html`<p class="live-hint">Another Maddie tab has the link. Click to bring it here.</p>` : nothing}`;
+  };
+
   private renderMain = (projects: Projects, ed: Editor) => {
     const name = this.draft ?? projects.current.name;
     const setDraft = (event: CustomEvent<{ value: string }>) => { this.draft = event.detail.value; };
@@ -651,6 +671,7 @@ export class MaddieProjectMenu extends LitElement {
     <button class="project-action" type="button" @click=${newProject}>New project</button>
     <button class="project-action open-project" type="button" @click=${this.showLibrary}>Open project…<span aria-hidden="true">›</span></button>
     ${projectFolderPicker() ? html`<button class="project-action open-folder" type="button" @click=${this.showFolder}>Local project folder…<span aria-hidden="true">›</span></button>` : nothing}
+    ${this.renderLiveLink()}
     <z-separator></z-separator>
     <button class="project-action" type="button" @click=${importProject}>Import project…<span>.maddie</span></button>
     <button class="project-action" type="button" @click=${importMidi}>Import MIDI…<span>.mid</span></button>

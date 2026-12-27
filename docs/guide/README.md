@@ -17,6 +17,7 @@ Create, open, rename, save and sync your songs.
 - [Create, open and delete projects](projects/create-open-and-delete.md): everything about the list of songs you keep in Maddie.
 - [Save and sync](projects/save-and-sync.md): where your work is saved, and how to reach it from another computer.
 - [Use a folder on your computer](projects/local-project-folder.md): keep project files in a folder you choose. Your browser has to support it.
+- [Let an AI edit your song](projects/live-link-to-ai.md): link Maddie to an AI app like Claude, and watch it edit the open song.
 
 ### Import and export
 

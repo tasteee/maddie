@@ -1,3 +1,4 @@
+import { LiveUnavailableError, type LiveLink } from './live';
 import { ToolInputError } from './music';
 import type { SongStoreT } from './songs';
 import { INSTRUCTIONS, TOOLS } from './tools';
@@ -8,7 +9,7 @@ import { INSTRUCTIONS, TOOLS } from './tools';
  * The transport (stdio, a test, a browser bridge later) only moves messages.
  */
 
-export const SERVER_INFO = { name: 'maddie', title: 'Maddie', version: '0.1.0' };
+export const SERVER_INFO = { name: 'maddie', title: 'Maddie', version: '0.2.0' };
 
 /** Newest first. A client asking for one of these gets it back; anything else gets the newest. */
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -26,7 +27,7 @@ const isRequest = (value: unknown): value is RequestT =>
 
 const errorResponse = (id: IdT, code: number, message: string): ResponseT => ({ jsonrpc: '2.0', id, error: { code, message } });
 
-export function createMcpServer({ store, log = () => {} }: { store: SongStoreT; log?: (message: string) => void }) {
+export function createMcpServer({ store, live, log = () => {} }: { store: SongStoreT; live?: LiveLink; log?: (message: string) => void }) {
   const tools = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
   async function callTool(params: Record<string, unknown> | undefined) {
@@ -36,11 +37,11 @@ export function createMcpServer({ store, log = () => {} }: { store: SongStoreT; 
     const args = params?.arguments ?? {};
     try {
       if (typeof args !== 'object' || args === null || Array.isArray(args)) throw new ToolInputError('arguments must be an object.');
-      const result = await tool.run(args as Record<string, unknown>, store);
+      const result = await tool.run(args as Record<string, unknown>, { store, live, label: tool.title });
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 1) }] };
     } catch (error) {
       // Mistakes in the input go back to the model as a tool error it can read and fix.
-      const isInputError = error instanceof ToolInputError;
+      const isInputError = error instanceof ToolInputError || error instanceof LiveUnavailableError;
       if (!isInputError) log(`${tool.name} failed: ${(error as Error).stack ?? error}`);
       const message = isInputError ? (error as Error).message : `Something went wrong in ${tool.name}: ${(error as Error).message}`;
       return { content: [{ type: 'text', text: message }], isError: true };
