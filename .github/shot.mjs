@@ -31,12 +31,9 @@ for (const [name, port] of [['before', 4001], ['after', 4002]]) {
   await page.waitForTimeout(3000);
   // The roll handling the drag itself (as when the app's page-wide drop handling isn't taking it).
   await page.evaluate(() => { document.querySelector('maddie-drop-zone').projects = undefined; });
-  // 1) A normal MIDI drop on the roll, so there are notes.
-  await fire(page, 'roll', 'dragenter', false);
-  await fire(page, 'roll', 'dragover', false);
-  await fire(page, 'roll', 'drop', true);
-  await page.waitForTimeout(1500);
-  await page.keyboard.press('Escape').catch(() => {});
+  // 1) Notes in the roll, from the demo song.
+  await page.getByRole('button', { name: 'Load demo song' }).click();
+  await page.waitForTimeout(2500);
   // 2) A second drag: two enters (an inner move whose dragleave was lost), one leave, dropped outside the roll.
   await fire(page, 'roll', 'dragenter', false);
   await fire(page, 'roll', 'dragenter', false);
