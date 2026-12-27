@@ -12,7 +12,6 @@ export { MaddiePatternPicker } from './pattern-picker';
 export { MaddieVelocityControls } from './inspector';
 export { MaddieChordBar } from './chord-bar';
 export { MaddieSilentBadge } from './silent-badge';
-export { MaddieEmptyHint } from './empty-hint';
 export { MaddieShortcutsHelp } from './shortcuts-help';
 export { MaddieTracks } from './tracks';
 export {

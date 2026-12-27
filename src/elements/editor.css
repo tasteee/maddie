@@ -75,14 +75,6 @@ maddie-chord-bar {
   maddie-chord-bar { grid-column: 2 / -1; }
 }
 
-/* Empty song: how to add the first note, centered on the roll. Only its buttons take the mouse. */
-maddie-empty-hint {
-  grid-area: roll;
-  z-index: 2;
-  min-width: 0;
-  min-height: 0;
-  margin-block-end: var(--_zoom-bar-size);
-}
 /* On a silent track: a badge, top-center of the roll (see silent-badge.ts for when it shows). */
 maddie-silent-badge {
   grid-area: roll;
