@@ -65,8 +65,21 @@ export class ThemeReader {
   }
 }
 
-/** rgb(…) → rgba(…, a). */
+const alphaCache = new Map<string, string>();
+const ALPHA_CACHE_LIMIT = 4000;
+
+/** rgb(…) → rgba(…, a). Canvases call this for every note on every frame, so results are kept. */
 export function withAlpha(color: string, alpha: number): string {
+  const key = `${color}|${alpha}`;
+  const cached = alphaCache.get(key);
+  if (cached !== undefined) return cached;
+  if (alphaCache.size >= ALPHA_CACHE_LIMIT) alphaCache.clear();
+  const result = toAlpha(color, alpha);
+  alphaCache.set(key, result);
+  return result;
+}
+
+function toAlpha(color: string, alpha: number): string {
   const m = /rgba?\(([^)]+)\)/.exec(color);
   if (!m) return color;
   const parts = m[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3);

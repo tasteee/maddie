@@ -1,4 +1,4 @@
-import { css, html } from 'lit';
+import { css, html, nothing } from 'lit';
 import type { Editor } from '../core';
 import type { Engine } from '../engine/engine';
 import { luminance, ThemeReader } from '../engine/theme';
@@ -26,6 +26,33 @@ export abstract class CanvasElement extends MaddieElement {
         height: 100%;
         display: block;
       }
+      /* The moving playhead. A transform moves it without redrawing the canvas under it. */
+      .playhead {
+        position: absolute;
+        top: 0;
+        left: 0;
+        display: none;
+        pointer-events: none;
+        will-change: transform;
+      }
+      .playhead.isShown {
+        display: block;
+      }
+      .playhead.line {
+        width: 1px;
+        height: 100%;
+        background: var(--_playhead);
+      }
+      .playhead.marker {
+        top: auto;
+        bottom: 1px;
+        left: -4.5px;
+        width: 0;
+        height: 0;
+        border-left: 4.5px solid transparent;
+        border-right: 4.5px solid transparent;
+        border-top: 9px solid var(--_playhead);
+      }
     `,
   ];
 
@@ -37,8 +64,17 @@ export abstract class CanvasElement extends MaddieElement {
   private theme: ThemeReader | null = null;
   private ro: ResizeObserver | null = null;
 
+  /** Draw the playhead as a DOM overlay while playing: a full-height `line`, a ruler `marker`, or none. */
+  protected playheadKind: 'line' | 'marker' | null = null;
+  private playheadEl: HTMLElement | null = null;
+  private playheadX = Number.NaN;
+  private isPlayheadShown = false;
+  /** Frame time of the last redraw. */
+  protected drawnAt = -Infinity;
+
   protected render() {
-    return html`<canvas part="canvas"></canvas>${this.renderOverlay()}`;
+    const playhead = this.playheadKind ? html`<div class="playhead ${this.playheadKind}" part="playhead" aria-hidden="true"></div>` : nothing;
+    return html`<canvas part="canvas"></canvas>${playhead}${this.renderOverlay()}`;
   }
 
   protected renderOverlay(): unknown {
@@ -111,15 +147,48 @@ export abstract class CanvasElement extends MaddieElement {
 
   private frame(now: number) {
     if (!this.canvas || !this.ed || !this.engine || !this.width || !this.height) return;
+    this.moveOverlay(now, this.ed, this.engine);
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(this.width * dpr);
     const h = Math.round(this.height * dpr);
-    if (this.canvas.width !== w || this.canvas.height !== h) {
+    const isResized = this.canvas.width !== w || this.canvas.height !== h;
+    // A frame that only moves the playhead redraws only the canvases whose picture changes.
+    const canSkip = this.engine.playbackFrame && !isResized && !this.redrawsDuringPlayback(now, this.ed, this.engine);
+    if (canSkip) return;
+    this.drawnAt = now;
+    if (isResized) {
       this.canvas.width = w;
       this.canvas.height = h;
     }
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.draw(this.ctx, now, this.ed, this.engine, this.getPalette());
+  }
+
+  /**
+   * Called on frames where only playback moved (see `Engine.playbackFrame`). Return false when
+   * this canvas would draw the same picture, so the frame skips it. Redraws by default.
+   */
+  protected redrawsDuringPlayback(_now: number, _editor: Editor, _engine: Engine): boolean {
+    return true;
+  }
+
+  /** Called every frame, drawn or skipped: moves the playhead overlay. */
+  protected moveOverlay(now: number, editor: Editor, engine: Engine) {
+    if (!this.playheadKind) return;
+    this.playheadEl ??= this.renderRoot.querySelector<HTMLElement>('.playhead');
+    const el = this.playheadEl;
+    if (!el) return;
+    const isShown = editor.transport.playing;
+    if (isShown !== this.isPlayheadShown) {
+      this.isPlayheadShown = isShown;
+      el.classList.toggle('isShown', isShown);
+    }
+    if (!isShown) return;
+    const v = engine.displayView(now);
+    const x = Math.round((editor.transport.position - v.scrollTick) * v.pxPerTick);
+    if (x === this.playheadX) return;
+    this.playheadX = x;
+    el.style.transform = `translateX(${x}px)`;
   }
 
   protected abstract draw(ctx: CanvasRenderingContext2D, now: number, editor: Editor, engine: Engine, palette: Palette): void;

@@ -32,7 +32,7 @@ import { mix, normalizeColor, withAlpha } from '../engine/theme';
 import { CanvasElement } from './canvas-element';
 import { icons } from './icons';
 import { importMidiFiles } from './midi-io';
-import { drawGhostNotes, drawNoteEndEdge, drawPlayhead, drawTimeGrid, noteFill, noteRect, playingFlash, resolveTrackColor, roundRect, type NoteState, type NoteStyle } from './paint';
+import { drawGhostNotes, drawNoteEndEdge, drawPlayhead, drawTimeGrid, FLASH_FRAME_MS, flashKey, noteFill, noteRect, playingFlash, resolveTrackColor, roundRect, type NoteState, type NoteStyle } from './paint';
 import type { Palette } from './tokens';
 import './zest';
 
@@ -139,6 +139,9 @@ export class MaddiePianoRoll extends CanvasElement {
   /** Per-note style override. Return `undefined` fields to keep defaults. */
   noteStyle?: (note: Note, state: NoteState) => NoteStyle | undefined;
 
+  protected playheadKind: 'line' | 'marker' | null = 'line';
+  /** The note flashes the canvas shows now (see `flashKey`). */
+  private drawnFlashKey = '';
   private gesture: Gesture | null = null;
   private hover: { id: NoteId | null; zone: Zone | null } = { id: null, zone: null };
   private marquee!: HTMLElement;
@@ -1172,6 +1175,15 @@ export class MaddiePianoRoll extends CanvasElement {
     ctx.stroke();
   }
 
+  /** While playing, only a change in which notes flash, or a take being recorded, changes this canvas. */
+  protected redrawsDuringPlayback(now: number, ed: Editor, engine: Engine): boolean {
+    if (ed.recorder.recording) return true;
+    // The flash fades at most 30 times a second: smooth enough, and half the redraws while notes fade.
+    if (now - this.drawnAt < FLASH_FRAME_MS) return false;
+    const pos = ed.transport.position;
+    return flashKey(ed, engine.visibleNotes(pos, pos + 1), pos) !== this.drawnFlashKey;
+  }
+
   protected draw(ctx: CanvasRenderingContext2D, now: number, ed: Editor, engine: Engine, p: Palette) {
     const { width: w, height: h } = this;
     const v = engine.displayView(now);
@@ -1299,6 +1311,7 @@ export class MaddiePianoRoll extends CanvasElement {
     }
 
     drawPlayhead(ctx, ed, v, p, h);
+    this.drawnFlashKey = flashKey(ed, engine.visibleNotes(pos, pos + 1), pos);
     const shift = engine.preview.sectionMove;
     if (shift) {
       ctx.save();

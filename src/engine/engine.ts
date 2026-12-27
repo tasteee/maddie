@@ -94,6 +94,13 @@ export class Engine {
   chordDrag: ChordDrag | null = null;
   private chordListeners = new Set<(drag: ChordDrag, phase: ChordDragPhase) => void>();
   private scheduled = false;
+  /** Something besides the moving playhead changed since the last frame. */
+  private dirty = true;
+  /**
+   * True while drawing a frame that exists only because playback moves the playhead: nothing else
+   * changed since the last frame. Renderers can skip redrawing when their picture would be the same.
+   */
+  playbackFrame = false;
   private isFollowPaused = false;
   private wasPlaying = false;
 
@@ -211,6 +218,11 @@ export class Engine {
   }
 
   invalidate() {
+    this.dirty = true;
+    this.scheduleFrame();
+  }
+
+  private scheduleFrame() {
     if (this.scheduled) return;
     this.scheduled = true;
     requestFrame((now) => this.frame(now));
@@ -291,15 +303,18 @@ export class Engine {
   private frame(now: number) {
     this.scheduled = false;
     this.followPlayhead();
+    this.playbackFrame = !this.dirty;
+    this.dirty = false;
     for (const r of this.renderers) r(now);
     this.notes.nextDuration = 0;
-    const busy =
+    const isAnimating =
       this.notes.consumeActive(now) ||
       this.view.animating(now) ||
       this.rows.animating(now) ||
-      now - this.gridChangedAt < this.motion.slow ||
-      this.editor.transport.playing;
-    if (busy) this.invalidate();
+      now - this.gridChangedAt < this.motion.slow;
+    // Playback alone only moves the playhead: the next frame is a playback frame (see `playbackFrame`).
+    if (isAnimating) this.invalidate();
+    else if (this.editor.transport.playing) this.scheduleFrame();
   }
 
   pauseFollow = () => {
