@@ -123,7 +123,8 @@ test('perf probe', async ({ maddie, mockApi, browser }, testInfo) => {
 
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await page.waitForTimeout(400);
-  await testInfo.attach('playing', { body: await page.screenshot(), contentType: 'image/png' });
+  const shotPlaying = (await page.screenshot({ type: 'jpeg', quality: 70 })).toString('base64');
+  void testInfo;
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   reports.push(await profiled(cdp, 'PLAYING+HOVER', page, async () => {
     for (let i = 0; i < 60; i++) await page.mouse.move(cx + Math.sin(i / 5) * 300, cy + Math.cos(i / 7) * 150);
@@ -132,7 +133,7 @@ test('perf probe', async ({ maddie, mockApi, browser }, testInfo) => {
   await page.keyboard.press('Space');
   await page.waitForTimeout(300);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await testInfo.attach('stopped', { body: await page.screenshot(), contentType: 'image/png' });
+  const shotStopped = (await page.screenshot({ type: 'jpeg', quality: 70 })).toString('base64');
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
   reports.push(await profiled(cdp, 'WHEEL SCROLL', page, async () => {
@@ -152,5 +153,8 @@ test('perf probe', async ({ maddie, mockApi, browser }, testInfo) => {
     zest: [...document.querySelectorAll('*')].filter((e) => e.tagName.startsWith('Z-')).length,
     dpr: devicePixelRatio,
   }));
+  const chunk = (label: string, b64: string) => b64.match(/.{1,8000}/g)!.map((part, i) => `SHOT ${label} ${i} ${part}`).join('\n');
+  console.log(chunk('playing', shotPlaying));
+  console.log(chunk('stopped', shotStopped));
   throw new Error(`PERF REPORT ${JSON.stringify(counts)}\n${reports.join('\n\n')}`);
 });
