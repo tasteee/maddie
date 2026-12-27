@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { createEditor, toMidiFile } from '../src/core';
 import { test, expect } from './fixtures/maddie';
 import { makeProject } from './fixtures/mock-api';
@@ -27,6 +27,15 @@ async function dragFiles(page: Page, files: DroppedT[], steps: readonly ('dragen
       target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer: transfer }));
     }
   }, { files, steps });
+}
+
+/** Fires one drag event carrying a MIDI file at an element (found through shadow roots). */
+async function dragOn(target: Locator, type: 'dragenter' | 'dragover' | 'drop') {
+  await target.evaluate((el, type) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array([0])], 'Riff.mid', { type: 'audio/midi' }));
+    el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer: transfer }));
+  }, type);
 }
 
 test.describe('Dropping files', () => {
@@ -80,5 +89,38 @@ test.describe('Dropping files', () => {
 
     await expect(dropZone.getByText('Open Riff.mid')).toBeHidden();
     await expect(page.getByRole('tab', { name: 'Riff' })).toHaveCount(0);
+  });
+
+  test("the piano roll's drop hint only shows while files are dragged over it", async ({ maddie, page, mockApi }) => {
+    void mockApi;
+    await maddie.goto('/');
+    const roll = page.locator('maddie-piano-roll');
+    const dropZone = page.locator('maddie-drop-zone');
+
+    // In the app the page-wide overlay takes the drag, so the roll's own hint never shows.
+    await dragOn(roll, 'dragenter');
+    await dragOn(roll, 'dragover');
+    await expect(dropZone.getByText('Drop to open')).toBeVisible();
+    await expect(roll).not.toHaveAttribute('dropping');
+    await page.keyboard.press('Escape');
+    await expect(dropZone.getByText('Drop to open')).toBeHidden();
+
+    // On its own (no app taking file drops), the roll shows its hint, and any end of the drag clears it.
+    await dropZone.evaluate((el) => { (el as unknown as { projects?: unknown }).projects = undefined; });
+
+    await dragOn(roll, 'dragenter');
+    await expect(roll).toHaveAttribute('dropping');
+    await dragOn(page.locator('body'), 'drop');
+    await expect(roll).not.toHaveAttribute('dropping');
+
+    // A drag that leaves without a dragleave (out of the window, or a lost event) times out.
+    await dragOn(roll, 'dragenter');
+    await expect(roll).toHaveAttribute('dropping');
+    await expect(roll).not.toHaveAttribute('dropping', { timeout: 2_000 });
+
+    await dragOn(roll, 'dragenter');
+    await expect(roll).toHaveAttribute('dropping');
+    await page.keyboard.press('Escape');
+    await expect(roll).not.toHaveAttribute('dropping');
   });
 });

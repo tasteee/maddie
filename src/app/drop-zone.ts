@@ -82,6 +82,8 @@ export class MaddieDropZone extends LitElement {
     window.addEventListener('dragover', this.onDragOver, true);
     window.addEventListener('dragleave', this.onDragLeave, true);
     window.addEventListener('drop', this.onDrop, true);
+    window.addEventListener('dragend', this.onDragEnd, true);
+    window.addEventListener('keydown', this.onKeyDown, true);
   }
 
   disconnectedCallback() {
@@ -89,6 +91,8 @@ export class MaddieDropZone extends LitElement {
     window.removeEventListener('dragover', this.onDragOver, true);
     window.removeEventListener('dragleave', this.onDragLeave, true);
     window.removeEventListener('drop', this.onDrop, true);
+    window.removeEventListener('dragend', this.onDragEnd, true);
+    window.removeEventListener('keydown', this.onKeyDown, true);
     this.endDrag();
     super.disconnectedCallback();
   }
@@ -124,6 +128,14 @@ export class MaddieDropZone extends LitElement {
     this.endDrag();
     const files = [...(event.dataTransfer?.files ?? [])];
     if (files.length) void this.openFiles(files);
+  };
+
+  private onDragEnd = () => {
+    if (this.isDragging) this.endDrag();
+  };
+
+  private onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && this.isDragging) this.endDrag();
   };
 
   private startDrag() {
