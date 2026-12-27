@@ -74,7 +74,7 @@ const profiled = async (cdp: CDPSession, label: string, page: Page, run: () => P
   return `${summarize(label, profile)}\n${label} ${await frameStats(page)}`;
 };
 
-test('perf probe', async ({ maddie, mockApi, browser }) => {
+test('perf probe', async ({ maddie, mockApi, browser }, testInfo) => {
   test.setTimeout(120_000);
   void mockApi;
   const { page } = maddie;
@@ -121,12 +121,19 @@ test('perf probe', async ({ maddie, mockApi, browser }) => {
   reports.push(await profiled(cdp, 'PLAYING', page, () => page.waitForTimeout(5000)));
   reports.push(await traced(browser, page, 'PLAYING', () => page.waitForTimeout(3000)));
 
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await page.waitForTimeout(400);
+  await testInfo.attach('playing', { body: await page.screenshot(), contentType: 'image/png' });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   reports.push(await profiled(cdp, 'PLAYING+HOVER', page, async () => {
     for (let i = 0; i < 60; i++) await page.mouse.move(cx + Math.sin(i / 5) * 300, cy + Math.cos(i / 7) * 150);
   }));
 
   await page.keyboard.press('Space');
   await page.waitForTimeout(300);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await testInfo.attach('stopped', { body: await page.screenshot(), contentType: 'image/png' });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
   reports.push(await profiled(cdp, 'WHEEL SCROLL', page, async () => {
     await page.mouse.move(cx, cy);
