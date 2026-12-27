@@ -1,6 +1,6 @@
 import type { Editor, TransactOptions, TxApi } from './editor';
 import { createId, createTrackId } from './editor';
-import { resolveGrid, snapTick } from './music/grid';
+import { gridTicks, resolveGrid, snapTick, stepGrid } from './music/grid';
 import { clampPitch, MAX_PITCH, MIN_PITCH } from './music/pitch';
 import { transposeDegrees } from './music/scale';
 import { timeSigAt } from './music/timeline';
@@ -193,22 +193,41 @@ export class Commands {
     this.update(changes, 'Transpose', opts);
   }
 
-  quantize(ids?: Ids, { grid, strength = 1, ends = false }: { grid?: number; strength?: number; ends?: boolean } = {}, opts?: TransactOptions) {
+  /**
+   * Snap notes onto the grid. `starts` moves note starts (on by default), `ends` moves note ends.
+   * With only `ends`, each start stays put and the end lands on the nearest grid line after it.
+   * `strength` (0–1) is how far each edge moves toward its grid line.
+   */
+  quantize(
+    ids?: Ids,
+    { grid, strength = 1, starts = true, ends = false }: { grid?: number; strength?: number; starts?: boolean; ends?: boolean } = {},
+    opts?: TransactOptions,
+  ) {
+    if (!starts && !ends) return;
     const sigs = this.editor.meta.timeSignature;
     this.update(
       this.notesOf(ids).map((n) => {
         const g = grid ?? this.gridTicks(n.start);
-        const start = Math.round(n.start + (snapTick(n.start, g, sigs) - n.start) * strength);
+        const start = starts ? Math.round(n.start + (snapTick(n.start, g, sigs) - n.start) * strength) : n.start;
         let duration = n.duration;
         if (ends) {
           const end = n.start + n.duration;
-          duration = Math.max(g, Math.round(end + (snapTick(end, g, sigs) - end) * strength) - start);
+          let target = snapTick(end, g, sigs);
+          if (!starts && target <= start) target = stepGrid(start, g, sigs, 1);
+          duration = Math.max(starts ? g : 1, Math.round(end + (target - end) * strength) - start);
         }
         return { id: n.id, start, duration };
       }),
       'Quantize',
       opts,
     );
+  }
+
+  /** Quantize with the Quantize settings: Snap to, Strength, Note starts and Note ends. */
+  quantizeWithSettings(ids?: Ids, opts?: TransactOptions) {
+    const { quantizeGrid, quantizeStrength, quantizeStarts, quantizeEnds } = this.editor.view;
+    const grid = quantizeGrid === 'current' ? undefined : (gridTicks(quantizeGrid, this.editor.ppq) ?? undefined);
+    this.quantize(ids, { grid, strength: quantizeStrength / 100, starts: quantizeStarts, ends: quantizeEnds }, opts);
   }
 
   /**

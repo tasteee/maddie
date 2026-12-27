@@ -215,7 +215,13 @@ export const actions: Record<string, Action> = {
     if (e.sections.hasContentClipboard) return sectionContent(e, () => { e.sections.pasteContent(e.view.cursor); });
     return e.chordRegions ? chordShortcut(e, e.chordTrack.paste()) : e.commands.paste();
   },
-  quantize: (e) => e.selection.size && e.commands.quantize(),
+  // Like Ableton's Ctrl+U: the selected notes, or the whole track when nothing is selected.
+  quantize: (e) => {
+    if (e.chordRegions) return;
+    if (e.selection.size) return e.commands.quantizeWithSettings();
+    const ids = e.notes().map((note) => note.id);
+    if (ids.length) e.commands.quantizeWithSettings(ids);
+  },
   mute: (e) => e.selection.size && e.commands.toggleMute(),
   toggleTrackMute: (e) => {
     const track = e.trackList.find((track) => track.id === e.activeTrackId);
@@ -334,6 +340,8 @@ export const defaultKeymap: Keymap = {
   'mod+x': 'cut',
   'mod+v': 'paste',
   q: 'quantize',
+  'mod+u': 'quantize',
+  'ctrl+u': 'quantize',
   m: 'toggleTrackMute',
   '0': 'mute',
   'n+l': 'legato',

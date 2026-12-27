@@ -578,7 +578,7 @@ export const TOOLS: ToolT[] = [
       ...notesFilter,
       transpose: object({ semitones: { type: 'integer' }, degrees: { type: 'integer', description: 'Scale steps in the song\'s key.' } }),
       move: object({ bars: { type: 'integer' }, beats: { type: 'number' } }),
-      quantize: object({ grid: { type: 'string', description: '"1/16", "1/8", "1/8T", "1/4." or "bar".' }, strength: { type: 'number', minimum: 0, maximum: 100, description: 'Percent. Default 100.' }, ends: { type: 'boolean', description: 'Snap note ends too.' } }, ['grid']),
+      quantize: object({ grid: { type: 'string', description: '"1/16", "1/8", "1/8T", "1/4." or "bar".' }, strength: { type: 'number', minimum: 0, maximum: 100, description: 'Percent. Default 100.' }, starts: { type: 'boolean', description: 'Snap note starts. Default true.' }, ends: { type: 'boolean', description: 'Snap note ends too.' } }, ['grid']),
       velocity: object({
         set: { type: 'integer', minimum: 1, maximum: 127 },
         add: { type: 'integer', minimum: -126, maximum: 126 },
@@ -622,7 +622,7 @@ export const TOOLS: ToolT[] = [
           const q = record(args.quantize, 'quantize');
           const grid = parseGrid(doc, q.grid, firstStart);
           const strength = (numberIn(q.strength, 'quantize.strength', 0, 100) ?? 100) / 100;
-          editor.commands.quantize(ids, { grid, strength, ends: bool(q.ends, 'quantize.ends') ?? false });
+          editor.commands.quantize(ids, { grid, strength, starts: bool(q.starts, 'quantize.starts') ?? true, ends: bool(q.ends, 'quantize.ends') ?? false });
           done.push(`quantized to ${q.grid}`);
         }
         if (args.velocity !== undefined) {

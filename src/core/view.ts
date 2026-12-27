@@ -97,6 +97,9 @@ export interface ViewState {
   chordPatternSpeed: PatternSpeed;
   quantizeGrid: GridValue;
   quantizeStrength: number;
+  /** Quantize moves note starts and/or note ends onto the grid. */
+  quantizeStarts: boolean;
+  quantizeEnds: boolean;
   humanizeTiming: number;
   humanizeVelocity: number;
   /** Humanize never moves a note before the grid line at or before the selection's first note. */
@@ -159,6 +162,8 @@ export const DEFAULT_VIEW: ViewState = {
   chordPatternSpeed: 1,
   quantizeGrid: 'current',
   quantizeStrength: 100,
+  quantizeStarts: true,
+  quantizeEnds: false,
   humanizeTiming: 20,
   humanizeVelocity: 10,
   humanizeKeepStart: true,

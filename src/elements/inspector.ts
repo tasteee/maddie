@@ -2,7 +2,7 @@ import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import {
-  accentChords, CHORD_ACCENTS, chordLevelAt, clearChordDynamics, GRID_OPTIONS, gridTicks, humanizeChords, levelChords,
+  accentChords, CHORD_ACCENTS, chordLevelAt, clearChordDynamics, GRID_OPTIONS, humanizeChords, levelChords,
   pitchRangeChords, rampChords, toMidiVelocity, type ChordAccentT, type ChordRegion, type Editor,
 } from '../core';
 import { altKeyLabel, modKeyLabel } from '../engine/keymap';
@@ -247,11 +247,7 @@ export class MaddieVelocityControls extends SelectionControls {
   }
 
   private quantize() {
-    const ed = this.ed;
-    if (!ed) return;
-    const { quantizeGrid, quantizeStrength } = ed.view;
-    const grid = quantizeGrid === 'current' ? undefined : (gridTicks(quantizeGrid, ed.ppq) ?? undefined);
-    ed.commands.quantize(undefined, { grid, strength: quantizeStrength / 100 });
+    this.ed?.commands.quantizeWithSettings();
   }
 
   private strum() {
@@ -378,7 +374,7 @@ export class MaddieVelocityControls extends SelectionControls {
       <div class="group" part="group timing">
         ${this.settings(
           'Quantize',
-          'Move note starts onto the grid   Q',
+          `Move notes onto the grid   ${modKeyLabel} U`,
           html`<z-field label="Snap to"><z-select
                 size="xs"
                 .options=${[
@@ -388,7 +384,11 @@ export class MaddieVelocityControls extends SelectionControls {
                 .value=${live(ed.view.quantizeGrid)}
                 @change=${(e: CustomEvent<{ value: string }>) => ed.setView({ quantizeGrid: e.detail.value })}
               ></z-select></z-field>
-            ${this.percent('Strength', ed.view.quantizeStrength, 0, 100, 5, (v) => ed.setView({ quantizeStrength: v }))}`,
+            ${this.percent('Strength', ed.view.quantizeStrength, 0, 100, 5, (v) => ed.setView({ quantizeStrength: v }))}
+            <z-switch size="sm" label="Note starts" ?is-checked=${ed.view.quantizeStarts}
+              @change=${(event: CustomEvent<{ checked: boolean }>) => ed.setView({ quantizeStarts: event.detail.checked })}></z-switch>
+            <z-switch size="sm" label="Note ends" ?is-checked=${ed.view.quantizeEnds}
+              @change=${(event: CustomEvent<{ checked: boolean }>) => ed.setView({ quantizeEnds: event.detail.checked })}></z-switch>`,
           () => this.quantize(),
         )}
         ${this.settings(
