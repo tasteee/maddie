@@ -4,15 +4,18 @@ A browser-based MIDI editor, built on [Zest](https://github.com/tasteee/zest) de
 
 Live demo: https://tasteee.github.io/maddie/ · [User guide](docs/guide/README.md) · Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
+Maddie is desktop-first: it's built for a mouse and keyboard on a laptop or desktop browser. A phone layout is planned for v2.
+
 ## Highlights
 
 * ⭐ **Dedicated Chord Tracks:** Keep chords grouped as smart, editable blocks instead of raw notes—swap inversions, voicings, patterns, and speeds in place, or render to MIDI anytime.
-* ⭐ **1,024 Chord Patterns + Live Staging:** Preview rhythmic phrases non-destructively while your song plays (`Space` inside the Pattern Picker), adjust speed (`½×`, `1×`, `2×`), and star favorites.
+* ⭐ **1,060 Chord Patterns + Live Staging:** Preview rhythmic phrases non-destructively while your song plays (`Space` inside the Pattern Picker), adjust speed (`½×`, `1×`, `2×`), and star favorites.
 * ⭐ **Next-Chord & Borrowed-Chord Suggestions:** Contextual recommendations that fit your current chord, with out-of-key borrowed chords visually distinguished.
 * ⭐ **17 Built-In Sampled Instruments:** Start composing immediately in the browser across Keys, Bass, Leads, Pads, and Mallets & plucks—no DAW required.
 * ⭐ **Retrospective MIDI Capture (`Shift+R`):** Forgot to hit record? Rescue up to the last 10 minutes / 1,000 notes played outside recording right at your marker.
 * ⭐ **Music-Moving Song Sections:** Bar-aligned sections where reordering, duplicating, inserting, or deleting a section automatically moves all its music across every track.
 * ⭐ **Ableton Live–Inspired MIDI Workflow:** Fast keyboard-first editing, ghost notes, automatic overlap cleanup, velocity ramps, and freehand velocity painting.
+* ⭐ **Saved Locally, Synced When You Sign In:** Projects save in your browser as you work. Sign in with Google to back them up and open them on any computer.
 
 ---
 
@@ -76,7 +79,7 @@ Live demo: https://tasteee.github.io/maddie/ · [User guide](docs/guide/README.m
 * Automatic chord detection on standard MIDI tracks
 * Project Chords view with one-click locate/jump to chord
 * ⭐ Next-chord suggestions & borrowed (out-of-key) chord suggestions
-* ⭐ **1,024 Patterns** with 16-step rhythm strip previews, category filters, *"In this project"* list, and persistent favorites
+* ⭐ **1,060 Patterns** with 16-step rhythm strip previews, category filters, *"In this project"* list, and persistent favorites
 * Live non-destructive pattern staging during playback (`Space` in Pattern Picker)
 * Pre-placement chord crafting card (Octave `1–6`, Inversion, 11 Voicings, Pattern, Speed `½×`/`1×`/`2×`)
 * Hold/mouse-down chord preview & drag to place
@@ -131,6 +134,10 @@ Live demo: https://tasteee.github.io/maddie/ · [User guide](docs/guide/README.m
 * Live piano-key illumination during playback/input
 * Toast notifications & `prefers-reduced-motion` support
 
+
+## Cloud sync
+
+Signing in is optional. Without it, projects stay in the browser's own storage (IndexedDB), and **Export project…** saves a `.maddie` backup. With Google sign-in, a small Cloudflare Worker (`worker/`) stores each project in a D1 database and keeps your browsers in sync; if two copies differ, Maddie asks which to keep.
 
 ## Run it
 

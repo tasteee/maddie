@@ -4,7 +4,7 @@ import { live } from 'lit/directives/live.js';
 import type { ScaledT } from '@tasteee/scaled/types';
 import {
   analyzeChords, analyzeSelection, CHORD_FAMILIES, CHORD_INVERSION_LABELS, CHORD_TYPES, CHORD_VOICINGS, chordCraftSettings, chordsInKey, dedupeChords, DISABLED_VOICINGS, offeredVoicings,
-  formatBBT, loadScaled, patternCatalog, pitchClassName, scaledKey,
+  describeChordSuffix, formatBBT, loadScaled, normalizeChordSuffix, patternCatalog, pitchClassName, scaledKey,
   type Chord, type ChordDraft, type DetectedChordT, type Editor, type Key, type NoteId, type PatternSpeed,
 } from '../core';
 import { formatKeyName } from '../core';
@@ -403,9 +403,11 @@ export class MaddieChords extends MaddieElement {
     const isSeventh = /7/.test(suffix) && highest < 13;
     const fallbackFamily = isSeventh ? 'seventh' : byRange;
     const family = isOmit ? 'omit' : isSus ? 'sus' : isAdd ? 'add' : existing?.family ?? fallbackFamily;
-    const name = pitchClassName(chord.rootPitch) + chord.symbol.replace(/^[A-G][#b]?/, '').replace(/^min/, 'm');
-    const typeName = existing?.name ?? chord.chordType;
-    return { root: chord.rootPitch, name, degree: '', type: { id: chord.chordType, symbol: suffix, name: typeName, intervals, family } };
+    // One spelling everywhere (#71): Maddie's own name when the notes match a known type, else the library's, normalized.
+    const symbol = existing?.symbol ?? normalizeChordSuffix(suffix);
+    const name = pitchClassName(chord.rootPitch) + symbol;
+    const typeName = existing?.name ?? describeChordSuffix(symbol);
+    return { root: chord.rootPitch, name, degree: '', type: { id: chord.chordType, symbol, name: typeName, intervals, family } };
   }
 
   private browseGroups(key: Key | null) {

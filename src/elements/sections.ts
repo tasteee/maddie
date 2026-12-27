@@ -311,13 +311,26 @@ export class MaddieSections extends MaddieElement {
     const id = section?.id ?? '';
     const ids = this.sections.selected.has(id) ? this.sections.selected : new Set([id]);
     const unavailable = this.sections.timingUnavailable;
-    const split = this.splitBar ?? (range && range.startBar + Math.floor(section!.durationBars / 2));
-    const canSplit = !!range && split !== undefined && split > range.startBar && split < range.endBar;
+    // Two ways to split: at the bar that was right-clicked (when it falls inside), and in half (#110).
+    const clickedBar = this.splitBar;
+    const canSplitAtClick = !!range && clickedBar !== undefined && clickedBar > range.startBar && clickedBar < range.endBar;
+    const halfBar = range ? range.startBar + Math.floor(section!.durationBars / 2) : undefined;
+    const canSplitHalf = !!range && halfBar !== undefined && halfBar > range.startBar && halfBar < range.endBar;
+    const splitHalfTip = canSplitHalf ? `Split into two sections at bar ${halfBar}`
+      : 'A section needs at least 2 bars to split. Drag its right edge to make it longer.';
+    // An empty name on commit removes the label but keeps the music, so there's no separate menu item for it.
+    const commitName = (input: HTMLInputElement) => {
+      // Blur, Enter and closing can each commit; only the first removal counts.
+      const stillThere = this.sections.ranges().some((item) => item.section.id === id);
+      if (!stillThere) return undefined;
+      if (!input.value.trim()) return this.sections.remove(ids, false);
+      return this.sections.rename(id, input.value);
+    };
     return html`<div class="section-menu" popover role="dialog" aria-label="Section options"
       @beforetoggle=${(event: ToggleEvent) => {
         if (event.newState !== 'closed' || !section) return;
         const input = this.panel?.querySelector('input');
-        if (input && input.value.trim() !== section.name) this.run(() => this.sections.rename(id, input.value));
+        if (input && input.value.trim() !== section.name) this.run(() => commitName(input));
       }}
       @toggle=${(event: Event) => {
         if (!(event.currentTarget as HTMLElement).matches(':popover-open')) {
@@ -334,17 +347,18 @@ export class MaddieSections extends MaddieElement {
         this.closeMenu(true);
       }}>
       ${section ? html`
-        <input aria-label="Section name" .value=${section.name}
+        <input aria-label="Section name" placeholder="Clear to remove the label" title="Section name. Clear it to remove the label and keep the music."
+          .value=${section.name}
           @blur=${(event: FocusEvent) => {
             const input = event.currentTarget as HTMLInputElement;
-            if (!input.value.trim()) input.value = section.name;
-            this.run(() => this.sections.rename(id, input.value));
+            if (input.value.trim() === section.name) return;
+            this.run(() => commitName(input));
           }}
           @keydown=${(event: KeyboardEvent) => {
             if (event.key === 'Enter' && !event.isComposing) {
               event.preventDefault();
               const input = event.currentTarget as HTMLInputElement;
-              this.run(() => this.sections.rename(id, input.value));
+              this.run(() => commitName(input));
               this.closeMenu(true);
             }
           }}>
@@ -353,21 +367,30 @@ export class MaddieSections extends MaddieElement {
             aria-label=${name} title=${name} aria-pressed=${section.color === color} style=${styleMap({ '--swatch': color })}
             @click=${() => this.run(() => this.sections.color(ids, color))}></button>`)}
         </div>
-        <button type="button" @click=${(event: MouseEvent) => this.activate(event, () => this.sections.selectContent(ids, false))}>Select in current track</button>
-        <button type="button" @click=${(event: MouseEvent) => this.activate(event, () => this.sections.selectContent(ids, true))}>Select in all tracks</button>
-        <button type="button" ?disabled=${!canSplit}
-          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.split(id, split!))}>${this.splitBar && canSplit ? `Split at bar ${split}` : 'Split section in half'}</button>
-        ${unavailable ? html`<p>${unavailable}</p>` : nothing}
-        <button type="button" ?disabled=${!!unavailable}
-          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.insert(id, true, true))}>Duplicate section with music</button>
-        <button type="button" ?disabled=${!!unavailable}
-          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.insert(id, false))}>Insert empty section before</button>
-        <button type="button" ?disabled=${!!unavailable}
-          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.insert(id, true))}>Insert empty section after</button>
+        <button type="button" title="Select this section's notes in the current track"
+          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.selectContent(ids, false))}>Select notes</button>
+        <button type="button" title="Select this section's notes in every track"
+          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.selectContent(ids, true))}>Select notes in all tracks</button>
+        ${canSplitAtClick ? html`<button type="button" title=${`Split into two sections at bar ${clickedBar}`}
+          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.split(id, clickedBar!))}>Split at bar ${clickedBar}</button>` : nothing}
+        <span class="tip-wrap" title=${splitHalfTip}><button type="button" ?disabled=${!canSplitHalf} aria-description=${canSplitHalf ? nothing : splitHalfTip}
+          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.split(id, halfBar!))}>Split in half</button></span>
         <hr>
-        <button type="button" @click=${(event: MouseEvent) => this.activate(event, () => this.sections.remove(ids, false))}>Remove section label</button>
-        <button type="button" class="danger" ?disabled=${!!unavailable}
-          @click=${(event: MouseEvent) => this.activate(event, () => this.sections.remove(ids, true))}>Delete section and music</button>
+        ${unavailable ? html`<p>${unavailable}</p>` : nothing}
+        <div class="insert-row" role="group" aria-label="Insert empty section">
+          <button type="button" class="insert-side" ?disabled=${!!unavailable} aria-label="Insert empty section before" title="Insert an empty section before this one"
+            @click=${(event: MouseEvent) => this.activate(event, () => this.sections.insert(id, false))}>${icons.plus}</button>
+          <span class="insert-label" aria-hidden="true">Insert</span>
+          <button type="button" class="insert-side" ?disabled=${!!unavailable} aria-label="Insert empty section after" title="Insert an empty section after this one"
+            @click=${(event: MouseEvent) => this.activate(event, () => this.sections.insert(id, true))}>${icons.plus}</button>
+        </div>
+        <hr>
+        <div class="action-row">
+          <button type="button" ?disabled=${!!unavailable} title="Duplicate this section and its music right after it"
+            @click=${(event: MouseEvent) => this.activate(event, () => this.sections.insert(id, true, true))}>${icons.duplicate}<span>Duplicate</span></button>
+          <button type="button" class="danger" ?disabled=${!!unavailable} title="Delete this section and its music"
+            @click=${(event: MouseEvent) => this.activate(event, () => this.sections.remove(ids, true))}>${icons.trash}<span>Delete</span></button>
+        </div>
       ` : nothing}
     </div>`;
   }

@@ -159,6 +159,25 @@ function sectionContent(editor: Editor, action: () => void) {
   }
 }
 
+/**
+ * After a duplicate lands, bring it into view if it is off-screen (#72), so Ctrl+D never
+ * looks like it did nothing. Leaves the view alone when the copy already shows.
+ */
+const revealSpan = (editor: Editor, start: number, end: number) => {
+  const v = editor.view;
+  const span = (Engine.for(editor).viewport.width || 800) / v.pxPerTick;
+  const margin = span * 0.1;
+  const isVisible = start >= v.scrollTick && Math.min(end, start + span - 2 * margin) <= v.scrollTick + span;
+  if (isVisible) return;
+  Engine.for(editor).pauseFollow();
+  editor.setView({ scrollTick: Math.max(0, start - margin) }, { animate: true });
+};
+
+const revealNotes = (editor: Editor, notes: readonly { start: number; duration: number }[]) => {
+  if (!notes.length) return;
+  revealSpan(editor, Math.min(...notes.map((n) => n.start)), Math.max(...notes.map((n) => n.start + n.duration)));
+};
+
 /** Built-in actions, by name. Keymaps point at these (or at functions). */
 export const actions: Record<string, Action> = {
   undo: (e) => e.undo(),
@@ -174,10 +193,13 @@ export const actions: Record<string, Action> = {
   duplicate: (e) => {
     if (e.sections.selected.size) return sectionContent(e, () => {
       const copies = e.sections.duplicate(e.sections.selected);
-      if (copies.length) e.sections.select(copies);
+      if (!copies.length) return;
+      e.sections.select(copies);
+      const placed = e.sections.ranges().filter(({ section }) => copies.includes(section.id));
+      if (placed.length) revealSpan(e, Math.min(...placed.map((r) => r.start)), Math.max(...placed.map((r) => r.end)));
     });
     if (e.chordRegions) return chordShortcut(e, e.chordTrack.duplicate());
-    if (e.selection.size) e.commands.duplicate();
+    if (e.selection.size) revealNotes(e, e.commands.duplicate());
   },
   copy: (e) => e.sections.allTracksSelected ? e.sections.copyContent() : e.commands.copy(),
   cut: (e) => {

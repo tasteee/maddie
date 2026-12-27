@@ -149,3 +149,18 @@ article[data-dragging] { opacity: .75; z-index: 1; }
 .section-menu .swatch { border-radius: 50%; width: 14px; height: 14px; padding: 0; background: var(--swatch); }
 .section-menu .swatch:enabled:hover { background: var(--swatch); transform: scale(1.15); }
 .swatch[aria-pressed=true] { outline: 1px solid var(--_text); outline-offset: 2px; }
+
+/* Split in half: a disabled button gets no hover, so the wrapper carries the reason (#110). */
+.section-menu .tip-wrap { display: grid; }
+.section-menu .tip-wrap > button { width: 100%; }
+/* Insert: one row, "+" on the side where the empty section goes. */
+.section-menu .insert-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px; }
+.section-menu .insert-side { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; color: var(--_text-muted); }
+.section-menu .insert-side:enabled:hover { color: var(--_text); }
+.section-menu .insert-side svg { width: 14px; height: 14px; }
+.section-menu .insert-label { text-align: center; color: var(--_text-muted); font-size: 12px; }
+/* Duplicate and Delete side by side, icon first. */
+.section-menu .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.section-menu .action-row button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.section-menu .action-row svg { width: 14px; height: 14px; flex: none; }
+.section-menu input::placeholder { color: var(--_text-faint, var(--_text-muted)); }
