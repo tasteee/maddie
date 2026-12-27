@@ -116,13 +116,16 @@ test('perf probe', async ({ maddie, mockApi, browser }, testInfo) => {
   await page.evaluate(() => {
     const ed = (document.querySelector('maddie-editor') as unknown as { editor: { transport: { setStartGate(g: null): void; play(t?: number): Promise<void> } } }).editor;
     ed.transport.setStartGate(null);
+    const t = ed.transport as unknown as { setLoop(l: object): void };
+    t.setLoop({ start: 0, end: 960 * 16, enabled: true });
     void ed.transport.play(0);
   });
   reports.push(await profiled(cdp, 'PLAYING', page, () => page.waitForTimeout(5000)));
   reports.push(await traced(browser, page, 'PLAYING', () => page.waitForTimeout(3000)));
 
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1300);
+  console.log('PLAYING AT SHOT', await page.evaluate(() => (document.querySelector('maddie-editor') as unknown as { editor: { transport: { playing: boolean } } }).editor.transport.playing));
   const shotPlaying = (await page.screenshot({ type: 'jpeg', quality: 70 })).toString('base64');
   void testInfo;
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
