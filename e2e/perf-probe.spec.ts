@@ -1,4 +1,4 @@
-import type { CDPSession, Page } from '@playwright/test';
+import type { Browser, CDPSession, Page } from '@playwright/test';
 import { test } from './fixtures/maddie';
 
 // TEMPORARY profiling probe. Prints where the main thread spends its time
@@ -25,6 +25,37 @@ const summarize = (label: string, profile: Profile) => {
   return [`== ${label}: ${(total / 1000).toFixed(0)}ms sampled`, ...top.map(([k, us]) => `${(us / 1000).toFixed(1).padStart(8)}ms ${((100 * us) / total).toFixed(1).padStart(5)}% ${k}`)].join('\n');
 };
 
+
+type TraceEvent = { name: string; ph: string; dur?: number; pid: number; tid: number; args?: { name?: string; data?: Record<string, unknown>; elementCount?: number } };
+
+const traced = async (browser: Browser, page: Page, label: string, run: () => Promise<void>) => {
+  await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.invalidationTracking', 'v8'] });
+  await run();
+  const buf = await browser.stopTracing();
+  const events = (JSON.parse(buf.toString()).traceEvents ?? JSON.parse(buf.toString())) as TraceEvent[];
+  const main = events.find((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain' && events.some((x) => x.pid === e.pid && x.name === 'FireAnimationFrame'));
+  const onMain = events.filter((e) => main && e.pid === main.pid && e.tid === main.tid);
+  const sums = new Map<string, [number, number]>();
+  for (const e of onMain) {
+    if (e.ph !== 'X' || !e.dur) continue;
+    const cur = sums.get(e.name) ?? [0, 0];
+    sums.set(e.name, [cur[0] + e.dur, cur[1] + 1]);
+  }
+  const top = [...sums.entries()].sort((a, b) => b[1][0] - a[1][0]).slice(0, 30)
+    .map(([n, [d, c]]) => `${(d / 1000).toFixed(1).padStart(8)}ms x${String(c).padStart(5)} ${n}`);
+  const inval = new Map<string, number>();
+  for (const e of onMain) {
+    if (!e.name.endsWith('InvalidationTracking')) continue;
+    const d = (e.args?.data ?? {}) as Record<string, unknown>;
+    const key = `${e.name.replace('InvalidationTracking', '')} ${String(d.nodeName ?? '')} ${String(d.reason ?? d.changedAttribute ?? d.changedId ?? d.changedClass ?? d.changedPseudo ?? '')}`;
+    inval.set(key, (inval.get(key) ?? 0) + 1);
+  }
+  const topInval = [...inval.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => `${String(n).padStart(6)} ${k}`);
+  let styleElements = 0;
+  for (const e of onMain) if (e.name === 'UpdateLayoutTree') styleElements += Number((e.args as { elementCount?: number } | undefined)?.elementCount ?? (e.args?.data as { elementCount?: number } | undefined)?.elementCount ?? 0);
+  return [`== TRACE ${label} (style recalc elements total ${styleElements})`, ...top, '-- invalidations', ...topInval].join('\n');
+};
+
 const frameStats = (page: Page) => page.evaluate(() => {
   const w = window as unknown as { __frames: number[]; __long: number[] };
   const f = w.__frames.slice(1);
@@ -43,7 +74,7 @@ const profiled = async (cdp: CDPSession, label: string, page: Page, run: () => P
   return `${summarize(label, profile)}\n${label} ${await frameStats(page)}`;
 };
 
-test('perf probe', async ({ maddie, mockApi }) => {
+test('perf probe', async ({ maddie, mockApi, browser }) => {
   test.setTimeout(120_000);
   void mockApi;
   const { page } = maddie;
@@ -79,6 +110,7 @@ test('perf probe', async ({ maddie, mockApi }) => {
   const cy = box.y + box.height / 2;
 
   reports.push(await profiled(cdp, 'IDLE', page, () => page.waitForTimeout(2000)));
+  reports.push(await traced(browser, page, 'IDLE', () => page.waitForTimeout(2000)));
 
   await page.locator('maddie-ruler').first().click({ position: { x: 20, y: 10 } });
   await page.evaluate(() => {
@@ -87,6 +119,7 @@ test('perf probe', async ({ maddie, mockApi }) => {
     void ed.transport.play(0);
   });
   reports.push(await profiled(cdp, 'PLAYING', page, () => page.waitForTimeout(5000)));
+  reports.push(await traced(browser, page, 'PLAYING', () => page.waitForTimeout(3000)));
 
   reports.push(await profiled(cdp, 'PLAYING+HOVER', page, async () => {
     for (let i = 0; i < 60; i++) await page.mouse.move(cx + Math.sin(i / 5) * 300, cy + Math.cos(i / 7) * 150);
