@@ -213,6 +213,36 @@ describe('editor', () => {
     expect(ed.getNote(a.id)!.start).toBe(50);
   });
 
+  it('quantizes note ends alone, keeping each start', () => {
+    const ed = createEditor();
+    const [a, b] = ed.commands.add([{ ...note(60, 50), duration: 400 }, { ...note(62, 500), duration: 30 }]);
+    ed.commands.quantize([a.id, b.id], { grid: 240, starts: false, ends: true });
+    expect(ed.getNote(a.id)).toMatchObject({ start: 50, duration: 430 }); // end 450 → 480
+    expect(ed.getNote(b.id)).toMatchObject({ start: 500, duration: 220 }); // end 530 would round back to 480, so the next line, 720
+  });
+
+  it('quantizes starts and ends together', () => {
+    const ed = createEditor();
+    const [a] = ed.commands.add([{ ...note(60, 250), duration: 200 }]);
+    ed.commands.quantize([a.id], { grid: 240, ends: true });
+    expect(ed.getNote(a.id)).toMatchObject({ start: 240, duration: 240 });
+  });
+
+  it('leaves notes alone when neither starts nor ends are on', () => {
+    const ed = createEditor();
+    const [a] = ed.commands.add([note(60, 100)]);
+    ed.commands.quantize([a.id], { grid: 240, starts: false, ends: false });
+    expect(ed.getNote(a.id)!.start).toBe(100);
+  });
+
+  it('quantizes with the saved Quantize settings', () => {
+    const ed = createEditor();
+    const [a] = ed.commands.add([{ ...note(60, 130), duration: 100 }]);
+    ed.setView({ quantizeGrid: '1/16', quantizeStrength: 100, quantizeStarts: false, quantizeEnds: true });
+    ed.commands.quantizeWithSettings([a.id]);
+    expect(ed.getNote(a.id)).toMatchObject({ start: 130, duration: 110 }); // end 230 → 240 on the 1/16 grid
+  });
+
   it('transposes by scale degree', () => {
     const ed = createEditor({ doc: { key: parseKey('C major') } });
     const [a] = ed.commands.add([note(60, 0)]);
@@ -702,6 +732,31 @@ describe('arrow keys without a selection', () => {
     actions.shorten(ed);
     actions.shorten(ed); // never collapses past the start
     expect(first().start + first().duration).toBe(g * 3);
+  });
+});
+
+describe('quantize keys', () => {
+  const note = (pitch: number, start: number) => ({ pitch, start, duration: 240, velocity: 0.8 });
+  const ctrlU = { key: 'u', code: 'KeyU', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false } as KeyboardEvent;
+
+  it('Ctrl+U quantizes the selected notes with the Quantize settings', async () => {
+    const { handleKey } = await import('../src/engine/keymap');
+    const ed = createEditor();
+    const [a, b] = ed.commands.add([note(60, 100), note(62, 1000)]);
+    ed.select([a.id]);
+    ed.setView({ quantizeGrid: '1/4', quantizeStrength: 50 });
+    expect(handleKey(ed, ctrlU)).toBe(true);
+    expect(ed.getNote(a.id)!.start).toBe(50);
+    expect(ed.getNote(b.id)!.start).toBe(1000);
+  });
+
+  it('Ctrl+U quantizes the whole track when nothing is selected', async () => {
+    const { handleKey } = await import('../src/engine/keymap');
+    const ed = createEditor();
+    const [a, b] = ed.commands.add([note(60, 100), note(62, 1000)], { select: false });
+    ed.setView({ quantizeGrid: '1/4' });
+    expect(handleKey(ed, ctrlU)).toBe(true);
+    expect([ed.getNote(a.id)!.start, ed.getNote(b.id)!.start]).toEqual([0, 960]);
   });
 });
 

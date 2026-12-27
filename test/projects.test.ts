@@ -120,7 +120,7 @@ describe('Maddie projects', () => {
       chordsPanel: true, chordsTab: 'project', selectedChordFamilies: ['power', 'eleventh'], chordQuery: 'maj7',
       chordOctave: 4, chordInversion: 2, chordVoicing: 'drop2',
       chordTemplateId: 'pattern', chordPatternSpeed: 0.5, quantizeGrid: '1/8.',
-      quantizeStrength: 75, humanizeTiming: 25, humanizeVelocity: 9,
+      quantizeStrength: 75, quantizeStarts: false, quantizeEnds: true, humanizeTiming: 25, humanizeVelocity: 9,
     } as const;
     editor.setView(view);
     await Promise.resolve();

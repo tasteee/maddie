@@ -37,7 +37,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { combos: ['mod+d'], label: 'Duplicate' },
       { combos: ['mod+c', 'mod+x', 'mod+v'], label: 'Copy, cut, paste' },
       { combos: ['backspace'], label: 'Delete selected notes' },
-      { combos: ['q'], label: 'Quantize' },
+      { combos: ['mod+u', 'q'], label: 'Quantize' },
       { combos: ['0'], label: 'Mute or unmute selected notes' },
       { combos: ['n+l'], label: 'Legato' },
     ],

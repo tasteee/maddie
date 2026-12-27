@@ -78,6 +78,8 @@ const viewValidators = {
   chordPatternSpeed: patternSpeed,
   quantizeGrid: (value: unknown) => value === 'current' || grid(value),
   quantizeStrength: numberIn(0, 100),
+  quantizeStarts: boolean,
+  quantizeEnds: boolean,
   humanizeTiming: numberIn(0, 100),
   humanizeVelocity: numberIn(0, 50),
   humanizeKeepStart: boolean,
